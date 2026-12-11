@@ -121,6 +121,7 @@
       text-align: center;
       color: var(--muted);
       margin-bottom: 14px;
+      word-break: break-word;
     }
     .score-banner {
       display: none;
@@ -305,6 +306,7 @@
     let currentRoundIndex = 0;
     let currentFilter = "ALL";
     let wrongOnlyMode = false;
+    let dataLoaded = false;
 
     const roundSelectEl = document.getElementById("roundSelect");
     const quizListEl = document.getElementById("quizList");
@@ -317,6 +319,11 @@
     const headerTitleEl = document.getElementById("headerTitle");
     const wrongOnlyBtn = document.getElementById("wrongOnlyBtn");
     const retryWrongBtn = document.getElementById("retryWrongBtn");
+
+    window.onerror = function(msg, url, line, col) {
+      syncStatusEl.textContent = "스크립트 오류";
+      quizListEl.innerHTML = '<div class="status-msg" style="border-color:#fca5a5; color:#b91c1c;"><strong>오류 발생:</strong> ' + esc(msg) + ' (줄 ' + line + ')</div>';
+    };
 
     function loadStorage() {
       try {
@@ -345,6 +352,7 @@
     }
 
     window.handleExamData = function(data) {
+      dataLoaded = true;
       try {
         if (!data || data.error) {
           throw new Error((data && data.error) || "데이터 형식이 올바르지 않습니다.");
@@ -371,9 +379,16 @@
       scriptEl.src = APPS_SCRIPT_URL + sep + "callback=handleExamData&_=" + Date.now();
       scriptEl.onerror = function() {
         syncStatusEl.textContent = "연동 오류";
-        quizListEl.innerHTML = '<div class="status-msg" style="border-color:#fca5a5; color:#b91c1c;">Apps Script 응답을 불러오지 못했습니다.</div>';
+        quizListEl.innerHTML = '<div class="status-msg" style="border-color:#fca5a5; color:#b91c1c;">Apps Script 스크립트 태그 로드 실패. 배포 권한(모든 사용자) 및 URL을 확인해 주세요.</div>';
       };
       document.body.appendChild(scriptEl);
+
+      setTimeout(function() {
+        if (!dataLoaded) {
+          syncStatusEl.textContent = "응답 대기 시간 초과";
+          quizListEl.innerHTML = '<div class="status-msg" style="border-color:#fca5a5; color:#b91c1c;">JSONP 콜백이 호출되지 않았습니다. 새 탭에서 <code>' + esc(APPS_SCRIPT_URL + sep + "callback=handleExamData") + '</code> 를 열어 <code>handleExamData({</code> 로 시작하는지 확인해 주세요.</div>';
+        }
+      }, 6000);
     }
 
     function renderRoundSelect() {
@@ -587,4 +602,11 @@
       return String(s == null ? "" : s)
         .replace(/&/g, "&")
         .replace(/</g, "<")
-        .replace(/>/g,
+        .replace(/>/g, ">")
+        .replace(/"/g, """);
+    }
+
+    initApp();
+  </script>
+</body>
+</html>
