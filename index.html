@@ -353,7 +353,6 @@
         if (rounds.length === 0) {
           throw new Error("구글 드라이브 '9급_고용노동직_모의고사' 폴더 안에 유효한 .json 파일이 없습니다.");
         }
-
         allRounds = rounds;
         syncStatusEl.textContent = "Google Drive 연동 완료 · 총 " + allRounds.length + "개 회차";
         alertBoxEl.innerHTML = "";
@@ -362,18 +361,17 @@
         renderCurrentRound();
       } catch (err) {
         syncStatusEl.textContent = "연동 오류";
-        quizListEl.innerHTML = '<div class="status-msg" style="border-color:#fca5a5; color:#b91c1c;">데이터를 불러오지 못했습니다.<br>(' + escapeHtml(err.message) + ')</div>';
+        quizListEl.innerHTML = '<div class="status-msg" style="border-color:#fca5a5; color:#b91c1c;">데이터를 불러오지 못했습니다.<br>(' + esc(err.message) + ')</div>';
       }
     };
 
     function initApp() {
-      const cbName = "handleExamData";
       const sep = APPS_SCRIPT_URL.indexOf("?") === -1 ? "?" : "&";
       const scriptEl = document.createElement("script");
-      scriptEl.src = APPS_SCRIPT_URL + sep + "callback=" + cbName + "&_=" + Date.now();
+      scriptEl.src = APPS_SCRIPT_URL + sep + "callback=handleExamData&_=" + Date.now();
       scriptEl.onerror = function() {
         syncStatusEl.textContent = "연동 오류";
-        quizListEl.innerHTML = '<div class="status-msg" style="border-color:#fca5a5; color:#b91c1c;">Apps Script 응답을 불러오지 못했습니다. 배포 권한(모든 사용자)과 새 버전 배포 여부를 확인해 주세요.</div>';
+        quizListEl.innerHTML = '<div class="status-msg" style="border-color:#fca5a5; color:#b91c1c;">Apps Script 응답을 불러오지 못했습니다.</div>';
       };
       document.body.appendChild(scriptEl);
     }
@@ -386,13 +384,12 @@
         let tag = "미응시";
         if (st && st.graded && qList.length > 0) {
           const correct = qList.filter(q => st.answers[q.id] === q.answer).length;
-          const score = Math.round((correct / qList.length) * 100);
-          tag = "채점완료 (" + score + "점)";
+          tag = "채점완료 (" + Math.round((correct / qList.length) * 100) + "점)";
         } else if (st && Object.keys(st.answers || {}).length > 0) {
           tag = "진행중 (" + Object.keys(st.answers).length + "/" + qList.length + ")";
         }
         const rName = r.round || ((idx + 1) + "회차");
-        return '<option value="' + idx + '">' + escapeHtml(rName) + ' (' + escapeHtml(r.date || "") + ') - ' + escapeHtml(tag) + '</option>';
+        return '<option value="' + idx + '">' + esc(rName) + " (" + esc(r.date || "") + ") - " + esc(tag) + "</option>";
       }).join("");
       roundSelectEl.value = String(currentRoundIndex);
     }
@@ -416,9 +413,9 @@
       } else {
         quizListEl.innerHTML = filtered.map(q => {
           const badgeClass = q.type === "past" ? "badge-past" : "badge-hard";
-          let passageHtml = q.passage ? ('<div class="q-passage">' + escapeHtml(q.passage) + '</div>') : "";
+          let passageHtml = q.passage ? ('<div class="q-passage">' + esc(q.passage) + "</div>") : "";
           if (q.subPassage) {
-            passageHtml += '<div class="q-passage">' + escapeHtml(q.subPassage) + '</div>';
+            passageHtml += '<div class="q-passage">' + esc(q.subPassage) + "</div>";
           }
 
           const opts = Array.isArray(q.options) ? q.options : [];
@@ -430,28 +427,28 @@
               else if (state.answers[q.id] === idx && idx !== q.answer) cls += " wrong-ans";
             }
             const dis = state.graded ? "disabled" : "";
-            return '<button class="' + cls + '" ' + dis + ' onclick="selectOption(' + q.id + ', ' + idx + ')">' + escapeHtml(opt) + '</button>';
+            return '<button class="' + cls + '" ' + dis + ' onclick="selectOption(' + q.id + ", " + idx + ')">' + esc(opt) + "</button>";
           }).join("");
 
           const exps = Array.isArray(q.explanations) ? q.explanations : [];
-          const expListHtml = exps.map(line => '<li>' + escapeHtml(line) + '</li>').join("");
-          const ansNum = (q.answer ?? 0) + 1;
+          const expListHtml = exps.map(line => "<li>" + esc(line) + "</li>").join("");
+          const ansNum = (q.answer || 0) + 1;
 
           return (
             '<div class="q-card ' + (state.graded ? "graded" : "") + '">' +
               '<div class="q-header">' +
-                '<span class="q-num">문 ' + q.id + '. [' + escapeHtml(q.subject || "") + ']</span>' +
-                '<span class="badge ' + badgeClass + '">' + escapeHtml(q.source || "") + '</span>' +
-              '</div>' +
-              '<div class="q-stem">' + escapeHtml(q.stem || "") + '</div>' +
+                '<span class="q-num">문 ' + q.id + ". [" + esc(q.subject || "") + "]</span>" +
+                '<span class="badge ' + badgeClass + '">' + esc(q.source || "") + "</span>" +
+              "</div>" +
+              '<div class="q-stem">' + esc(q.stem || "") + "</div>" +
               passageHtml +
-              '<div class="options">' + optionsHtml + '</div>' +
+              '<div class="options">' + optionsHtml + "</div>" +
               '<div class="explanation">' +
-                '<div class="exp-title">정답: ' + ansNum + '번 — 전 선지 정·오답 해설</div>' +
-                '<ul class="exp-list">' + expListHtml + '</ul>' +
-                '<div class="concept-box"><strong>핵심 연계 개념:</strong> ' + escapeHtml(q.concept || "") + '</div>' +
-              '</div>' +
-            '</div>'
+                '<div class="exp-title">정답: ' + ansNum + "번 — 전 선지 정·오답 해설</div>" +
+                '<ul class="exp-list">' + expListHtml + "</ul>" +
+                '<div class="concept-box"><strong>핵심 연계 개념:</strong> ' + esc(q.concept || "") + "</div>" +
+              "</div>" +
+            "</div>"
           );
         }).join("");
       }
@@ -496,12 +493,12 @@
       const totalScore = qList.length > 0 ? Math.round((totalCorrect / qList.length) * 100) : 0;
       totalScoreTextEl.textContent = roundObj.round + " 총점: " + totalScore + "점 (" + totalCorrect + " / " + qList.length + "문항 정답)";
       scoreGridEl.innerHTML =
-        '<div class="score-box"><div class="label">기출 적중</div><div class="val">' + pastCorrect + ' / ' + pastTotal + '</div></div>' +
-        '<div class="score-box"><div class="label">신규 고난도</div><div class="val">' + hardCorrect + ' / ' + hardTotal + '</div></div>' +
-        '<div class="score-box"><div class="label">국어</div><div class="val">' + bySub["국어"][0] + ' / ' + bySub["국어"][1] + '</div></div>' +
-        '<div class="score-box"><div class="label">영어</div><div class="val">' + bySub["영어"][0] + ' / ' + bySub["영어"][1] + '</div></div>' +
-        '<div class="score-box"><div class="label">노동법개론</div><div class="val">' + bySub["노동법개론"][0] + ' / ' + bySub["노동법개론"][1] + '</div></div>' +
-        '<div class="score-box"><div class="label">행정법총론</div><div class="val">' + bySub["행정법총론"][0] + ' / ' + bySub["행정법총론"][1] + '</div></div>';
+        '<div class="score-box"><div class="label">기출 적중</div><div class="val">' + pastCorrect + " / " + pastTotal + "</div></div>" +
+        '<div class="score-box"><div class="label">신규 고난도</div><div class="val">' + hardCorrect + " / " + hardTotal + "</div></div>" +
+        '<div class="score-box"><div class="label">국어</div><div class="val">' + bySub["국어"][0] + " / " + bySub["국어"][1] + "</div></div>" +
+        '<div class="score-box"><div class="label">영어</div><div class="val">' + bySub["영어"][0] + " / " + bySub["영어"][1] + "</div></div>" +
+        '<div class="score-box"><div class="label">노동법개론</div><div class="val">' + bySub["노동법개론"][0] + " / " + bySub["노동법개론"][1] + "</div></div>" +
+        '<div class="score-box"><div class="label">행정법총론</div><div class="val">' + bySub["행정법총론"][0] + " / " + bySub["행정법총론"][1] + "</div></div>";
     }
 
     function selectOption(qId, optIdx) {
@@ -586,15 +583,8 @@
       });
     });
 
-    function escapeHtml(str) {
-      return String(str)
+    function esc(s) {
+      return String(s == null ? "" : s)
         .replace(/&/g, "&")
         .replace(/</g, "<")
-        .replace(/>/g, ">")
-        .replace(/"/g, """);
-    }
-
-    initApp();
-  </script>
-</body>
-</html>
+        .replace(/>/g,
