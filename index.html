@@ -344,16 +344,11 @@
       saveStorage(store);
     }
 
-    async function initApp() {
+    window.handleExamData = function(data) {
       try {
-        const res = await fetch(APPS_SCRIPT_URL);
-        const text = await res.text();
-        const data = JSON.parse(text);
-
-        if (data.error) {
-          throw new Error(data.error);
+        if (!data || data.error) {
+          throw new Error((data && data.error) || "데이터 형식이 올바르지 않습니다.");
         }
-
         const rounds = Array.isArray(data.rounds) ? data.rounds : [];
         if (rounds.length === 0) {
           throw new Error("구글 드라이브 '9급_고용노동직_모의고사' 폴더 안에 유효한 .json 파일이 없습니다.");
@@ -369,6 +364,18 @@
         syncStatusEl.textContent = "연동 오류";
         quizListEl.innerHTML = '<div class="status-msg" style="border-color:#fca5a5; color:#b91c1c;">데이터를 불러오지 못했습니다.<br>(' + escapeHtml(err.message) + ')</div>';
       }
+    };
+
+    function initApp() {
+      const cbName = "handleExamData";
+      const sep = APPS_SCRIPT_URL.indexOf("?") === -1 ? "?" : "&";
+      const scriptEl = document.createElement("script");
+      scriptEl.src = APPS_SCRIPT_URL + sep + "callback=" + cbName + "&_=" + Date.now();
+      scriptEl.onerror = function() {
+        syncStatusEl.textContent = "연동 오류";
+        quizListEl.innerHTML = '<div class="status-msg" style="border-color:#fca5a5; color:#b91c1c;">Apps Script 응답을 불러오지 못했습니다. 배포 권한(모든 사용자)과 새 버전 배포 여부를 확인해 주세요.</div>';
+      };
+      document.body.appendChild(scriptEl);
     }
 
     function renderRoundSelect() {
