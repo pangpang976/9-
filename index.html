@@ -3,127 +3,296 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>9급 고용노동직 모의고사</title>
+  <title>국가직 9급 고용노동직 누적 모의고사</title>
   <style>
-    body { margin: 0; font-family: sans-serif; background: #f4f6f9; color: #1e293b; }
-    header { background: #1e3a8a; color: #fff; padding: 12px 16px; font-weight: 700; }
-    .wrap { max-width: 820px; margin: 14px auto 70px; padding: 0 14px; }
-    .bar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
-    select, button { padding: 8px 12px; border-radius: 8px; border: 1px solid #cbd5e1; background: #fff; cursor: pointer; font-weight: 600; }
-    button.active, button.primary { background: #1e3a8a; color: #fff; border-color: #1e3a8a; }
-    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px; margin-bottom: 12px; }
-    .opt { display: block; width: 100%; text-align: left; margin-top: 8px; background: #fff; }
-    .opt.sel { background: #eff6ff; border-color: #1e3a8a; }
-    .exp { display: none; margin-top: 10px; padding-top: 10px; border-top: 1px dashed #cbd5e1; font-size: 0.9rem; }
+    :root {
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --primary: #1e3a8a;
+      --primary-light: #eff6ff;
+      --border: #e2e8f0;
+      --text: #1e293b;
+      --muted: #64748b;
+      --ok: #15803d;
+      --ok-bg: #f0fdf4;
+      --bad: #b91c1c;
+      --bad-bg: #fef2f2;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Noto Sans KR", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: var(--primary);
+      color: #fff;
+      padding: 12px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .wrap {
+      max-width: 840px;
+      margin: 14px auto 84px;
+      padding: 0 14px;
+    }
+    .bar {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+    select, .chip, .btn {
+      border-radius: 8px;
+      border: 1px solid #cbd5e1;
+      background: #fff;
+      color: var(--text);
+      padding: 7px 12px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .chip.active, .btn.primary {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 12px;
+    }
+    .opt {
+      display: block;
+      width: 100%;
+      text-align: left;
+      margin-top: 8px;
+      padding: 10px 12px;
+      border: 1.5px solid #cbd5e1;
+      border-radius: 8px;
+      background: #fff;
+      color: var(--text);
+      font-size: 0.92rem;
+      cursor: pointer;
+    }
+    .opt.sel {
+      background: var(--primary-light);
+      border-color: var(--primary);
+      font-weight: 700;
+    }
+    .graded .opt.ok {
+      background: var(--ok-bg);
+      border-color: var(--ok);
+      color: var(--ok);
+      font-weight: 700;
+    }
+    .graded .opt.bad {
+      background: var(--bad-bg);
+      border-color: var(--bad);
+      color: var(--bad);
+    }
+    .exp {
+      display: none;
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px dashed #cbd5e1;
+      font-size: 0.89rem;
+    }
     .graded .exp { display: block; }
+    .err {
+      color: var(--bad);
+      border-color: #fca5a5;
+      background: var(--bad-bg);
+      white-space: pre-line;
+    }
+    .foot {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: #fff;
+      border-top: 1px solid var(--border);
+      padding: 10px 14px;
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+      z-index: 20;
+    }
   </style>
 </head>
 <body>
-  <header id="topBar">9급 고용노동직 모의고사 — 불러오는 중...</header>
+  <header>
+    <div id="titleText" style="font-weight:700;">국가직 9급 고용노동직 모의고사</div>
+    <div id="statusText" style="font-size:0.85rem;">Google Drive 연결 중...</div>
+  </header>
+
   <div class="wrap">
     <div class="bar">
       <select id="roundSel"></select>
-      <button id="wrongBtn" type="button">오답만 보기</button>
+      <button class="chip" id="wrongBtn" type="button">오답만 보기</button>
     </div>
+
     <div class="bar" id="subBar">
-      <button class="active" data-sub="ALL" type="button">전체</button>
-      <button data-sub="국어" type="button">국어</button>
-      <button data-sub="영어" type="button">영어</button>
-      <button data-sub="한국사" type="button">한국사</button>
-      <button data-sub="노동법개론" type="button">노동법개론</button>
-      <button data-sub="행정법총론" type="button">행정법총론</button>
+      <button class="chip active" data-sub="ALL" type="button">전체</button>
+      <button class="chip" data-sub="국어" type="button">국어</button>
+      <button class="chip" data-sub="영어" type="button">영어</button>
+      <button class="chip" data-sub="한국사" type="button">한국사</button>
+      <button class="chip" data-sub="노동법개론" type="button">노동법개론</button>
+      <button class="chip" data-sub="행정법총론" type="button">행정법총론</button>
     </div>
+
     <div id="scoreBox" class="card" style="display:none;"></div>
-    <div id="list"><div class="card">데이터를 불러오는 중입니다...</div></div>
-    <div class="bar" style="justify-content:center; margin-top:16px;">
-      <button class="primary" id="gradeBtn" type="button">채점 및 해설</button>
-      <button id="resetBtn" type="button">초기화</button>
-    </div>
+    <div id="list"><div class="card">모의고사 데이터를 불러오는 중입니다...</div></div>
+  </div>
+
+  <div class="foot">
+    <button class="btn primary" id="gradeBtn" type="button">채점 및 해설</button>
+    <button class="btn" id="resetBtn" type="button">현재 회차 초기화</button>
   </div>
 
   <script>
-    const API_URL = "https://script.google.com/macros/s/AKfycbzLaftjRVUyHrcbwHj1HQRdUGCDXQ2khp6Nw8O7Ze8-K9Kp9CyqbMw8a4D6Mk8y44fvaA/exec";
+    const API_URL = "https://script.google.com/macros/s/AKfycbw04UhEzysOFpkwGU5QzC-uskg6pyUZ3Gt7r5aodK8rSwYxX-CIfMae4FH-cBIm0SrXiQ/exec";
+    const STORE_KEY = "labor9_exam_v3";
+
     let rounds = [];
-    let idxRound = 0;
+    let rIdx = 0;
     let subFilter = "ALL";
     let wrongOnly = false;
-    let ansMap = {};
-    let graded = false;
+    let loaded = false;
+    let records = {};
 
-    window.onExamData = function(data) {
-      const list = document.getElementById("list");
-      const topBar = document.getElementById("topBar");
-      if (!data || !Array.isArray(data.rounds) || data.rounds.length === 0) {
-        topBar.textContent = "9급 고용노동직 모의고사 — 데이터 없음";
-        list.innerHTML = '<div class="card">드라이브 폴더에 모의고사 JSON 파일이 없습니다.</div>';
+    try {
+      records = JSON.parse(localStorage.getItem(STORE_KEY) || "{}");
+    } catch (e) {
+      records = {};
+    }
+
+    function saveRec() {
+      try {
+        localStorage.setItem(STORE_KEY, JSON.stringify(records));
+      } catch (e) {}
+    }
+
+    function getRec(rKey) {
+      if (!records[rKey]) {
+        records[rKey] = { ans: {}, graded: false };
+      }
+      return records[rKey];
+    }
+
+    function showError(msg) {
+      document.getElementById("statusText").textContent = "연동 오류";
+      document.getElementById("list").innerHTML = '<div class="card err">' + msg + "</div>";
+    }
+
+    window.onExamLoaded = function(data) {
+      loaded = true;
+      if (!data || data.error) {
+        showError("데이터 오류: " + ((data && data.error) || "응답이 비어 있습니다."));
         return;
       }
-      rounds = data.rounds;
-      idxRound = 0;
+      rounds = Array.isArray(data.rounds) ? data.rounds : [];
+      if (rounds.length === 0) {
+        showError("구글 드라이브 '9급_고용노동직_모의고사' 폴더 안에 .json 파일이 없습니다.");
+        return;
+      }
+
+      document.getElementById("statusText").textContent = "연동 완료 · 총 " + rounds.length + "회차";
       const sel = document.getElementById("roundSel");
       sel.innerHTML = "";
       rounds.forEach(function(r, i) {
         const op = document.createElement("option");
         op.value = String(i);
-        op.textContent = r.round || ((i + 1) + "회차");
+        op.textContent = (r.round || ((i + 1) + "회차")) + (r.date ? " (" + r.date + ")" : "");
         sel.appendChild(op);
       });
-      topBar.textContent = (rounds[0].title || "9급 고용노동직 모의고사") + " (" + rounds.length + "회차)";
+      rIdx = 0;
+      sel.value = "0";
       render();
     };
 
     function render() {
-      const r = rounds[idxRound];
+      const r = rounds[rIdx];
       if (!r) return;
-      const qs = Array.isArray(r.questions) ? r.questions : [];
-      const list = document.getElementById("list");
-      const scoreBox = document.getElementById("scoreBox");
 
-      if (graded && qs.length > 0) {
+      const rKey = String(r.round || rIdx);
+      const rec = getRec(rKey);
+      const qs = Array.isArray(r.questions) ? r.questions : [];
+      document.getElementById("titleText").textContent = r.title || rKey;
+
+      const scoreBox = document.getElementById("scoreBox");
+      if (rec.graded && qs.length > 0) {
         let ok = 0;
         qs.forEach(function(q) {
-          if (ansMap[q.id] === q.answer) ok++;
+          if (rec.ans[q.id] === q.answer) ok++;
         });
+        const pt = Math.round((ok / qs.length) * 100);
         scoreBox.style.display = "block";
-        scoreBox.textContent = "점수: " + Math.round((ok / qs.length) * 100) + "점 (" + ok + " / " + qs.length + ")";
+        scoreBox.innerHTML = "<strong>" + rKey + " 채점 결과: " + pt + "점 (" + ok + " / " + qs.length + "문항 정답)</strong>";
       } else {
         scoreBox.style.display = "none";
       }
 
       const filtered = qs.filter(function(q) {
         if (subFilter !== "ALL" && q.subject !== subFilter) return false;
-        if (wrongOnly && graded && ansMap[q.id] === q.answer) return false;
+        if (wrongOnly && rec.graded && rec.ans[q.id] === q.answer) return false;
         return true;
       });
 
+      const list = document.getElementById("list");
       list.innerHTML = "";
+
+      if (filtered.length === 0) {
+        list.innerHTML = '<div class="card">표시할 문제가 없습니다.</div>';
+        return;
+      }
+
       filtered.forEach(function(q) {
         const card = document.createElement("div");
-        card.className = graded ? "card graded" : "card";
+        card.className = rec.graded ? "card graded" : "card";
 
-        const stem = document.createElement("div");
-        stem.style.fontWeight = "700";
-        stem.textContent = "문 " + q.id + ". [" + (q.subject || "") + "] " + (q.stem || "");
-        card.appendChild(stem);
+        const head = document.createElement("div");
+        head.style.fontWeight = "700";
+        head.textContent = "문 " + q.id + ". [" + (q.subject || "") + "] " + (q.stem || "");
+        card.appendChild(head);
 
         if (q.passage) {
           const ps = document.createElement("div");
           ps.style.whiteSpace = "pre-line";
           ps.style.background = "#f8fafc";
-          ps.style.padding = "8px";
+          ps.style.borderLeft = "3px solid #94a3b8";
+          ps.style.padding = "10px 12px";
           ps.style.marginTop = "8px";
+          ps.style.fontSize = "0.9rem";
           ps.textContent = q.passage;
           card.appendChild(ps);
         }
 
-        (q.options || []).forEach(function(optText, oIdx) {
+        (Array.isArray(q.options) ? q.options : []).forEach(function(optText, oIdx) {
           const btn = document.createElement("button");
           btn.type = "button";
-          btn.className = ansMap[q.id] === oIdx ? "opt sel" : "opt";
+          btn.className = "opt";
+          if (rec.ans[q.id] === oIdx) btn.classList.add("sel");
+          if (rec.graded) {
+            if (oIdx === q.answer) btn.classList.add("ok");
+            else if (rec.ans[q.id] === oIdx) btn.classList.add("bad");
+          }
+          btn.disabled = rec.graded;
           btn.textContent = optText;
-          btn.disabled = graded;
           btn.onclick = function() {
-            ansMap[q.id] = oIdx;
+            rec.ans[q.id] = oIdx;
+            saveRec();
             render();
           };
           card.appendChild(btn);
@@ -131,16 +300,30 @@
 
         const exp = document.createElement("div");
         exp.className = "exp";
-        const ansTitle = document.createElement("div");
-        ansTitle.style.fontWeight = "700";
-        ansTitle.textContent = "정답: " + (Number(q.answer || 0) + 1) + "번";
-        exp.appendChild(ansTitle);
 
-        (q.explanations || []).forEach(function(line) {
-          const p = document.createElement("div");
-          p.textContent = line;
-          exp.appendChild(p);
+        const ansLine = document.createElement("div");
+        ansLine.style.fontWeight = "700";
+        ansLine.style.marginBottom = "6px";
+        ansLine.textContent = "정답: " + (Number(q.answer || 0) + 1) + "번";
+        exp.appendChild(ansLine);
+
+        (Array.isArray(q.explanations) ? q.explanations : []).forEach(function(line) {
+          const d = document.createElement("div");
+          d.style.marginBottom = "4px";
+          d.textContent = line;
+          exp.appendChild(d);
         });
+
+        if (q.concept) {
+          const c = document.createElement("div");
+          c.style.marginTop = "8px";
+          c.style.padding = "8px 10px";
+          c.style.background = "#f8fafc";
+          c.style.borderRadius = "6px";
+          c.style.fontSize = "0.85rem";
+          c.textContent = "핵심 개념: " + q.concept;
+          exp.appendChild(c);
+        }
 
         card.appendChild(exp);
         list.appendChild(card);
@@ -148,17 +331,18 @@
     }
 
     document.getElementById("roundSel").onchange = function(e) {
-      idxRound = Number(e.target.value) || 0;
-      ansMap = {};
-      graded = false;
+      rIdx = Number(e.target.value) || 0;
       wrongOnly = false;
       document.getElementById("wrongBtn").classList.remove("active");
       render();
     };
 
     document.getElementById("wrongBtn").onclick = function() {
-      if (!graded) {
-        alert("채점 후에 오답만 보기를 눌러주세요.");
+      const r = rounds[rIdx];
+      if (!r) return;
+      const rec = getRec(String(r.round || rIdx));
+      if (!rec.graded) {
+        alert("채점을 완료한 뒤에 오답만 보기를 사용할 수 있습니다.");
         return;
       }
       wrongOnly = !wrongOnly;
@@ -166,35 +350,57 @@
       render();
     };
 
-    document.querySelectorAll("#subBar button").forEach(function(b) {
-      b.onclick = function() {
-        document.querySelectorAll("#subBar button").forEach(function(x) { x.classList.remove("active"); });
-        b.classList.add("active");
-        subFilter = b.getAttribute("data-sub");
+    document.querySelectorAll("#subBar .chip").forEach(function(btn) {
+      btn.onclick = function() {
+        document.querySelectorAll("#subBar .chip").forEach(function(b) {
+          b.classList.remove("active");
+        });
+        btn.classList.add("active");
+        subFilter = btn.getAttribute("data-sub");
         render();
       };
     });
 
     document.getElementById("gradeBtn").onclick = function() {
-      graded = true;
+      const r = rounds[rIdx];
+      if (!r) return;
+      const rec = getRec(String(r.round || rIdx));
+      rec.graded = true;
+      saveRec();
       render();
-      window.scrollTo(0, 0);
+      window.scrollTo({ top: 0, behavior: "smooth" });
     };
 
     document.getElementById("resetBtn").onclick = function() {
-      ansMap = {};
-      graded = false;
+      const r = rounds[rIdx];
+      if (!r) return;
+      records[String(r.round || rIdx)] = { ans: {}, graded: false };
       wrongOnly = false;
       document.getElementById("wrongBtn").classList.remove("active");
+      saveRec();
       render();
     };
 
     const s = document.createElement("script");
-    s.src = API_URL + "?callback=onExamData&_=" + Date.now();
+    s.src = API_URL + "?callback=onExamLoaded&_=" + Date.now();
     s.onerror = function() {
-      document.getElementById("list").innerHTML = '<div class="card">Apps Script 연결에 실패했습니다.</div>';
+      showError(
+        "Apps Script 스크립트 호출에 실패했습니다.\n" +
+        "1) 배포 관리에서 '액세스 권한이 있는 사용자: 모든 사용자'로 되어 있는지 확인해 주세요.\n" +
+        "2) doGet 코드에 JSONP(callback) 처리가 들어가 있고 '새 버전'으로 배포했는지 확인해 주세요."
+      );
     };
     document.body.appendChild(s);
+
+    setTimeout(function() {
+      if (!loaded) {
+        showError(
+          "데이터 응답이 오지 않고 있습니다.\n" +
+          "새 탭에서 아래 주소를 열었을 때 onExamLoaded({...}); 형태로 시작하는지 먼저 확인해 주세요:\n" +
+          API_URL + "?callback=onExamLoaded"
+        );
+      }
+    }, 6000);
   </script>
 </body>
 </html>
