@@ -41,23 +41,39 @@
     }
     .wrap {
       max-width: 840px;
-      margin: 14px auto 84px;
-      padding: 0 14px;
+      margin: 14px auto 92px;
+      padding: 0 12px;
     }
     .bar {
       display: flex;
-      gap: 8px;
+      gap: 6px;
       flex-wrap: wrap;
       align-items: center;
-      margin-bottom: 12px;
+      margin-bottom: 10px;
     }
+    /* 과목 버튼 한 줄 유지 */
+    #subBar {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+      padding-bottom: 2px;
+    }
+    #subBar::-webkit-scrollbar { display: none; }
+    #subBar .chip {
+      flex: 0 0 auto;
+      padding: 6px 9px;
+      font-size: 0.82rem;
+      white-space: nowrap;
+    }
+
     select, .chip, .btn {
       border-radius: 8px;
       border: 1px solid #cbd5e1;
       background: #fff;
       color: var(--text);
-      padding: 7px 12px;
-      font-size: 0.9rem;
+      padding: 7px 11px;
+      font-size: 0.88rem;
       font-weight: 600;
       cursor: pointer;
     }
@@ -70,7 +86,7 @@
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 12px;
-      padding: 16px;
+      padding: 15px;
       margin-bottom: 12px;
     }
     .opt {
@@ -83,7 +99,7 @@
       border-radius: 8px;
       background: #fff;
       color: var(--text);
-      font-size: 0.92rem;
+      font-size: 0.9rem;
       cursor: pointer;
     }
     .opt.sel {
@@ -110,6 +126,72 @@
       font-size: 0.89rem;
     }
     .graded .exp { display: block; }
+
+    .ask-box {
+      margin-top: 10px;
+      padding: 10px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+    }
+    .ask-row {
+      display: flex;
+      gap: 6px;
+      margin-top: 6px;
+    }
+    .ask-input {
+      flex: 1;
+      min-width: 0;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 0.88rem;
+      background: #fff;
+      color: var(--text);
+    }
+    .ask-reply {
+      margin-top: 8px;
+      padding: 9px 11px;
+      background: #fff;
+      border-left: 3px solid var(--primary);
+      border-radius: 6px;
+      font-size: 0.87rem;
+      white-space: pre-line;
+    }
+
+    .nav-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .nav-pos {
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: var(--muted);
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.5);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 50;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-card {
+      width: 100%;
+      max-width: 440px;
+      background: #fff;
+      border-radius: 12px;
+      padding: 18px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.2);
+    }
+
     .err {
       color: var(--bad);
       border-color: #fca5a5;
@@ -123,23 +205,28 @@
       bottom: 0;
       background: #fff;
       border-top: 1px solid var(--border);
-      padding: 10px 14px;
+      padding: 10px 12px;
       display: flex;
       justify-content: center;
-      gap: 10px;
+      gap: 8px;
+      flex-wrap: wrap;
       z-index: 20;
     }
   </style>
 </head>
 <body>
   <header>
-    <div id="titleText" style="font-weight:700;">국가직 9급 고용노동직 모의고사</div>
-    <div id="statusText" style="font-size:0.85rem;">Google Drive 연결 중...</div>
+    <div>
+      <div id="titleText" style="font-weight:700;">국가직 9급 고용노동직 모의고사</div>
+      <div id="statusText" style="font-size:0.82rem; opacity:0.9;">Google Drive 연결 중...</div>
+    </div>
+    <button class="btn" id="apiKeyBtn" type="button" style="padding:5px 9px; font-size:0.78rem;">질문 API 설정</button>
   </header>
 
   <div class="wrap">
     <div class="bar">
       <select id="roundSel"></select>
+      <button class="chip" id="singleModeBtn" type="button">한문제씩</button>
       <button class="chip" id="wrongBtn" type="button">오답만 보기</button>
     </div>
 
@@ -152,6 +239,11 @@
     </div>
 
     <div id="scoreBox" class="card" style="display:none;"></div>
+    <div id="singleNav" class="nav-bar" style="display:none;">
+      <button class="btn" id="prevQBtn" type="button">◀ 이전 문제</button>
+      <span class="nav-pos" id="singlePosText">1 / 1</span>
+      <button class="btn" id="nextQBtn" type="button">다음 문제 ▶</button>
+    </div>
     <div id="list"><div class="card">모의고사 데이터를 불러오는 중입니다...</div></div>
   </div>
 
@@ -160,16 +252,48 @@
     <button class="btn" id="resetBtn" type="button">현재 회차 초기화</button>
   </div>
 
+  <!-- 전체보기 미응답 문제 안내 모달 -->
+  <div class="modal-backdrop" id="unansweredModal">
+    <div class="modal-card">
+      <div style="font-weight:700; font-size:1rem; margin-bottom:8px;">아직 풀지 않은 문제가 있습니다</div>
+      <div id="unansweredDesc" style="font-size:0.9rem; color:var(--text); margin-bottom:14px;"></div>
+      <div style="display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap;">
+        <button class="btn" id="goUnansweredBtn" type="button">안 푼 문제로 이동</button>
+        <button class="btn" id="cancelGradeBtn" type="button">계속 풀기</button>
+        <button class="btn primary" id="forceGradeBtn" type="button">그래도 채점</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 질문용 Gemini API 키 설정 모달 -->
+  <div class="modal-backdrop" id="apiModal">
+    <div class="modal-card">
+      <div style="font-weight:700; font-size:1rem; margin-bottom:6px;">해설 추가 질문 API 키 설정</div>
+      <div style="font-size:0.84rem; color:var(--muted); margin-bottom:10px;">
+        브라우저에만 저장됩니다. 키를 비워두면 질문용 프롬프트 복사 기능만 사용할 수 있습니다.
+      </div>
+      <input type="password" id="apiKeyInput" class="ask-input" style="width:100%; margin-bottom:12px;" placeholder="AIza... 형식의 Gemini API 키 입력" />
+      <div style="display:flex; gap:8px; justify-content:flex-end;">
+        <button class="btn" id="closeApiModalBtn" type="button">닫기</button>
+        <button class="btn primary" id="saveApiKeyBtn" type="button">저장</button>
+      </div>
+    </div>
+  </div>
+
   <script>
     const API_URL = "https://script.google.com/macros/s/AKfycbw04UhEzysOFpkwGU5QzC-uskg6pyUZ3Gt7r5aodK8rSwYxX-CIfMae4FH-cBIm0SrXiQ/exec";
-    const STORE_KEY = "labor9_exam_v3";
+    const STORE_KEY = "labor9_exam_v4";
+    const ASK_KEY_STORAGE = "labor9_ask_gemini_key";
 
     let rounds = [];
     let rIdx = 0;
     let subFilter = "ALL";
     let wrongOnly = false;
+    let singleMode = false;
+    let singleIdx = 0;
     let loaded = false;
     let records = {};
+    let pendingForceGrade = false;
 
     try {
       records = JSON.parse(localStorage.getItem(STORE_KEY) || "{}");
@@ -185,14 +309,26 @@
 
     function getRec(rKey) {
       if (!records[rKey]) {
-        records[rKey] = { ans: {}, graded: false };
+        records[rKey] = { ans: {}, graded: false, singleGraded: {}, qa: {} };
       }
+      if (!records[rKey].singleGraded) records[rKey].singleGraded = {};
+      if (!records[rKey].qa) records[rKey].qa = {};
       return records[rKey];
+    }
+
+    function isQuestionRevealed(rec, qId) {
+      return Boolean(rec.graded || rec.singleGraded[qId]);
     }
 
     function showError(msg) {
       document.getElementById("statusText").textContent = "연동 오류";
       document.getElementById("list").innerHTML = '<div class="card err">' + msg + "</div>";
+    }
+
+    function resetViewFiltersForRoundChange() {
+      wrongOnly = false;
+      singleIdx = 0;
+      document.getElementById("wrongBtn").classList.remove("active");
     }
 
     window.onExamLoaded = function(data) {
@@ -218,8 +354,73 @@
       });
       rIdx = 0;
       sel.value = "0";
+      resetViewFiltersForRoundChange();
       render();
     };
+
+    function buildQuestionPrompt(roundObj, q, userAnsIdx, questionText) {
+      const opts = Array.isArray(q.options) ? q.options.join("\n") : "";
+      const exps = Array.isArray(q.explanations) ? q.explanations.join("\n") : "";
+      const pickedText = (typeof userAnsIdx === "number" && q.options && q.options[userAnsIdx])
+        ? q.options[userAnsIdx]
+        : "미선택";
+      const ansText = (q.options && typeof q.answer === "number" && q.options[q.answer])
+        ? q.options[q.answer]
+        : (Number(q.answer || 0) + 1) + "번";
+
+      return [
+        "국가직 9급 고용노동직 모의고사 문항 추가 질문입니다.",
+        "회차: " + (roundObj.round || ""),
+        "과목: " + (q.subject || ""),
+        "문항: 문 " + q.id + ". " + (q.stem || ""),
+        q.passage ? "지문:\n" + q.passage : "",
+        "선택지:\n" + opts,
+        "내가 고른 답: " + pickedText,
+        "정답: " + ansText,
+        "기존 해설:\n" + exps,
+        q.concept ? "핵심 개념: " + q.concept : "",
+        "\n추가 질문: " + questionText
+      ].filter(Boolean).join("\n");
+    }
+
+    async function askGeminiAboutQuestion(apiKey, promptText) {
+      const models = ["gemini-3.5-flash-lite", "gemini-3.8-flash"];
+      let lastErr = null;
+
+      for (let i = 0; i < models.length; i++) {
+        const model = models[i];
+        const url = "https://generativelanguage.googleapis.com/v1beta/models/" +
+          encodeURIComponent(model) + ":generateContent?key=" + encodeURIComponent(apiKey);
+
+        const resp = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: promptText }] }]
+          })
+        });
+
+        const data = await resp.json().catch(function() { return {}; });
+        if (resp.ok) {
+          const text =
+            data &&
+            data.candidates &&
+            data.candidates[0] &&
+            data.candidates[0].content &&
+            data.candidates[0].content.parts &&
+            data.candidates[0].content.parts[0] &&
+            data.candidates[0].content.parts[0].text;
+          if (text) return text.trim();
+          throw new Error("답변 내용이 비어 있습니다.");
+        }
+
+        lastErr = new Error((data && data.error && data.error.message) || ("HTTP " + resp.status));
+        if (resp.status !== 503 && resp.status !== 429) {
+          throw lastErr;
+        }
+      }
+      throw lastErr || new Error("질문 답변에 실패했습니다.");
+    }
 
     function render() {
       const r = rounds[rIdx];
@@ -229,6 +430,7 @@
       const rec = getRec(rKey);
       const qs = Array.isArray(r.questions) ? r.questions : [];
       document.getElementById("titleText").textContent = r.title || rKey;
+      document.getElementById("singleModeBtn").classList.toggle("active", singleMode);
 
       const scoreBox = document.getElementById("scoreBox");
       if (rec.graded && qs.length > 0) {
@@ -245,21 +447,38 @@
 
       const filtered = qs.filter(function(q) {
         if (subFilter !== "ALL" && q.subject !== subFilter) return false;
-        if (wrongOnly && rec.graded && rec.ans[q.id] === q.answer) return false;
+        if (wrongOnly && isQuestionRevealed(rec, q.id) && rec.ans[q.id] === q.answer) return false;
         return true;
       });
 
+      const singleNav = document.getElementById("singleNav");
       const list = document.getElementById("list");
       list.innerHTML = "";
 
       if (filtered.length === 0) {
+        singleNav.style.display = "none";
         list.innerHTML = '<div class="card">표시할 문제가 없습니다.</div>';
         return;
       }
 
-      filtered.forEach(function(q) {
+      let itemsToRender = filtered;
+      if (singleMode) {
+        if (singleIdx >= filtered.length) singleIdx = filtered.length - 1;
+        if (singleIdx < 0) singleIdx = 0;
+        itemsToRender = [filtered[singleIdx]];
+        singleNav.style.display = "flex";
+        document.getElementById("singlePosText").textContent = (singleIdx + 1) + " / " + filtered.length + "문제";
+        document.getElementById("prevQBtn").disabled = singleIdx <= 0;
+        document.getElementById("nextQBtn").disabled = singleIdx >= filtered.length - 1;
+      } else {
+        singleNav.style.display = "none";
+      }
+
+      itemsToRender.forEach(function(q) {
+        const revealed = isQuestionRevealed(rec, q.id);
         const card = document.createElement("div");
-        card.className = rec.graded ? "card graded" : "card";
+        card.className = revealed ? "card graded" : "card";
+        card.id = "q-card-" + q.id;
 
         const head = document.createElement("div");
         head.style.fontWeight = "700";
@@ -283,14 +502,17 @@
           btn.type = "button";
           btn.className = "opt";
           if (rec.ans[q.id] === oIdx) btn.classList.add("sel");
-          if (rec.graded) {
+          if (revealed) {
             if (oIdx === q.answer) btn.classList.add("ok");
             else if (rec.ans[q.id] === oIdx) btn.classList.add("bad");
           }
-          btn.disabled = rec.graded;
+          btn.disabled = revealed;
           btn.textContent = optText;
           btn.onclick = function() {
             rec.ans[q.id] = oIdx;
+            if (singleMode) {
+              rec.singleGraded[q.id] = true;
+            }
             saveRec();
             render();
           };
@@ -303,7 +525,9 @@
         const ansLine = document.createElement("div");
         ansLine.style.fontWeight = "700";
         ansLine.style.marginBottom = "6px";
-        ansLine.textContent = "정답: " + (Number(q.answer || 0) + 1) + "번";
+        const isCorrect = rec.ans[q.id] === q.answer;
+        ansLine.textContent = "정답: " + (Number(q.answer || 0) + 1) + "번" +
+          (typeof rec.ans[q.id] === "number" ? (isCorrect ? " (정답)" : " (오답)") : "");
         exp.appendChild(ansLine);
 
         (Array.isArray(q.explanations) ? q.explanations : []).forEach(function(line) {
@@ -324,27 +548,158 @@
           exp.appendChild(c);
         }
 
+        // 해설 추가 질문 영역
+        const askBox = document.createElement("div");
+        askBox.className = "ask-box";
+
+        const askTitle = document.createElement("div");
+        askTitle.style.fontWeight = "700";
+        askTitle.style.fontSize = "0.85rem";
+        askTitle.textContent = "해설이 이해가 안 가나요? 추가 질문하기";
+        askBox.appendChild(askTitle);
+
+        const askRow = document.createElement("div");
+        askRow.className = "ask-row";
+
+        const askInput = document.createElement("input");
+        askInput.type = "text";
+        askInput.className = "ask-input";
+        askInput.placeholder = "예) 2번 선지가 왜 틀렸는지 판례 기준으로 더 쉽게 설명해줘";
+
+        const askSendBtn = document.createElement("button");
+        askSendBtn.type = "button";
+        askSendBtn.className = "btn primary";
+        askSendBtn.style.padding = "7px 10px";
+        askSendBtn.style.fontSize = "0.82rem";
+        askSendBtn.textContent = "질문";
+
+        const copyPromptBtn = document.createElement("button");
+        copyPromptBtn.type = "button";
+        copyPromptBtn.className = "btn";
+        copyPromptBtn.style.padding = "7px 10px";
+        copyPromptBtn.style.fontSize = "0.82rem";
+        copyPromptBtn.textContent = "복사";
+        copyPromptBtn.title = "질문 프롬프트 복사";
+
+        askRow.appendChild(askInput);
+        askRow.appendChild(askSendBtn);
+        askRow.appendChild(copyPromptBtn);
+        askBox.appendChild(askRow);
+
+        const qaList = Array.isArray(rec.qa[q.id]) ? rec.qa[q.id] : [];
+        const qaContainer = document.createElement("div");
+
+        function paintQaHistory() {
+          qaContainer.innerHTML = "";
+          qaList.forEach(function(entry) {
+            const box = document.createElement("div");
+            box.className = "ask-reply";
+            box.innerHTML = "<strong>Q.</strong> " + entry.q + "\n<strong>A.</strong> " + entry.a;
+            qaContainer.appendChild(box);
+          });
+        }
+        paintQaHistory();
+        askBox.appendChild(qaContainer);
+
+        copyPromptBtn.onclick = function() {
+          const questionText = askInput.value.trim() || "이 문제의 정답 근거와 오답 선지가 틀린 이유를 자세히 설명해 주세요.";
+          const fullPrompt = buildQuestionPrompt(r, q, rec.ans[q.id], questionText);
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(fullPrompt).then(function() {
+              alert("질문용 프롬프트를 복사했습니다. 대화창에 붙여넣어 질문해 보세요!");
+            }).catch(function() {
+              prompt("아래 내용을 복사해 질문해 주세요:", fullPrompt);
+            });
+          } else {
+            prompt("아래 내용을 복사해 질문해 주세요:", fullPrompt);
+          }
+        };
+
+        askSendBtn.onclick = async function() {
+          const questionText = askInput.value.trim();
+          if (!questionText) {
+            alert("궁금한 점을 먼저 입력해 주세요.");
+            askInput.focus();
+            return;
+          }
+          const savedKey = localStorage.getItem(ASK_KEY_STORAGE) || "";
+          if (!savedKey) {
+            const fullPrompt = buildQuestionPrompt(r, q, rec.ans[q.id], questionText);
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(fullPrompt).catch(function() {});
+            }
+            alert("질문용 API 키가 아직 없어 프롬프트를 클립보드에 복사했습니다. 바로 대화창에 붙여넣어 물어보시거나, 상단 '질문 API 설정'에 키를 넣어주세요.");
+            return;
+          }
+
+          askSendBtn.disabled = true;
+          askSendBtn.textContent = "답변 중...";
+          try {
+            const fullPrompt = buildQuestionPrompt(r, q, rec.ans[q.id], questionText);
+            const answerText = await askGeminiAboutQuestion(savedKey, fullPrompt);
+            qaList.push({ q: questionText, a: answerText });
+            rec.qa[q.id] = qaList;
+            saveRec();
+            askInput.value = "";
+            paintQaHistory();
+          } catch (err) {
+            alert("질문 처리 중 오류가 발생했습니다: " + err.message);
+          } finally {
+            askSendBtn.disabled = false;
+            askSendBtn.textContent = "질문";
+          }
+        };
+
+        exp.appendChild(askBox);
         card.appendChild(exp);
         list.appendChild(card);
       });
     }
 
+    function executeGradeAll(rec) {
+      rec.graded = true;
+      saveRec();
+      render();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
     document.getElementById("roundSel").onchange = function(e) {
       rIdx = Number(e.target.value) || 0;
-      wrongOnly = false;
-      document.getElementById("wrongBtn").classList.remove("active");
+      resetViewFiltersForRoundChange();
       render();
+    };
+
+    document.getElementById("singleModeBtn").onclick = function() {
+      singleMode = !singleMode;
+      singleIdx = 0;
+      render();
+    };
+
+    document.getElementById("prevQBtn").onclick = function() {
+      if (singleIdx > 0) {
+        singleIdx--;
+        render();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+    };
+
+    document.getElementById("nextQBtn").onclick = function() {
+      singleIdx++;
+      render();
+      window.scrollTo({ top: 0, behavior: "smooth" });
     };
 
     document.getElementById("wrongBtn").onclick = function() {
       const r = rounds[rIdx];
       if (!r) return;
       const rec = getRec(String(r.round || rIdx));
-      if (!rec.graded) {
-        alert("채점을 완료한 뒤에 오답만 보기를 사용할 수 있습니다.");
+      const hasAnyRevealed = rec.graded || Object.keys(rec.singleGraded || {}).length > 0;
+      if (!hasAnyRevealed) {
+        alert("문제를 풀고 채점/확인한 뒤에 오답만 보기를 사용할 수 있습니다.");
         return;
       }
       wrongOnly = !wrongOnly;
+      singleIdx = 0;
       this.classList.toggle("active", wrongOnly);
       render();
     };
@@ -356,6 +711,7 @@
         });
         btn.classList.add("active");
         subFilter = btn.getAttribute("data-sub");
+        singleIdx = 0;
         render();
       };
     });
@@ -364,20 +720,84 @@
       const r = rounds[rIdx];
       if (!r) return;
       const rec = getRec(String(r.round || rIdx));
-      rec.graded = true;
-      saveRec();
-      render();
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      const qs = Array.isArray(r.questions) ? r.questions : [];
+
+      // 전체보기(전체 과목 + 전체목록 모드)에서 미응답 문항 검사
+      if (!singleMode && subFilter === "ALL" && qs.length > 0) {
+        const unanswered = qs.filter(function(q) {
+          return typeof rec.ans[q.id] !== "number";
+        });
+        if (unanswered.length > 0 && !pendingForceGrade) {
+          const nums = unanswered.map(function(q) { return q.id + "번"; }).join(", ");
+          document.getElementById("unansweredDesc").textContent =
+            "총 " + unanswered.length + "문항(" + nums + ")을 아직 선택하지 않았습니다. 모두 푼 뒤 채점하시겠어요?";
+          document.getElementById("unansweredModal").classList.add("open");
+          return;
+        }
+      }
+
+      pendingForceGrade = false;
+      executeGradeAll(rec);
+    };
+
+    document.getElementById("cancelGradeBtn").onclick = function() {
+      document.getElementById("unansweredModal").classList.remove("open");
+    };
+
+    document.getElementById("forceGradeBtn").onclick = function() {
+      document.getElementById("unansweredModal").classList.remove("open");
+      const r = rounds[rIdx];
+      if (!r) return;
+      pendingForceGrade = true;
+      executeGradeAll(getRec(String(r.round || rIdx)));
+    };
+
+    document.getElementById("goUnansweredBtn").onclick = function() {
+      document.getElementById("unansweredModal").classList.remove("open");
+      const r = rounds[rIdx];
+      if (!r) return;
+      const rec = getRec(String(r.round || rIdx));
+      const qs = Array.isArray(r.questions) ? r.questions : [];
+      const firstUnanswered = qs.find(function(q) {
+        return typeof rec.ans[q.id] !== "number";
+      });
+      if (firstUnanswered) {
+        const targetEl = document.getElementById("q-card-" + firstUnanswered.id);
+        if (targetEl) {
+          targetEl.scrollIntoView({ behavior: "smooth", block: "center" });
+        }
+      }
     };
 
     document.getElementById("resetBtn").onclick = function() {
       const r = rounds[rIdx];
       if (!r) return;
-      records[String(r.round || rIdx)] = { ans: {}, graded: false };
+      if (!confirm("현재 회차의 답안, 채점 결과, 추가 질문 기록을 모두 초기화할까요?")) return;
+      records[String(r.round || rIdx)] = { ans: {}, graded: false, singleGraded: {}, qa: {} };
       wrongOnly = false;
+      singleIdx = 0;
       document.getElementById("wrongBtn").classList.remove("active");
       saveRec();
       render();
+    };
+
+    // API 키 모달 제어
+    document.getElementById("apiKeyBtn").onclick = function() {
+      document.getElementById("apiKeyInput").value = localStorage.getItem(ASK_KEY_STORAGE) || "";
+      document.getElementById("apiModal").classList.add("open");
+    };
+    document.getElementById("closeApiModalBtn").onclick = function() {
+      document.getElementById("apiModal").classList.remove("open");
+    };
+    document.getElementById("saveApiKeyBtn").onclick = function() {
+      const val = document.getElementById("apiKeyInput").value.trim();
+      if (val) {
+        localStorage.setItem(ASK_KEY_STORAGE, val);
+      } else {
+        localStorage.removeItem(ASK_KEY_STORAGE);
+      }
+      document.getElementById("apiModal").classList.remove("open");
+      alert("저장되었습니다.");
     };
 
     const s = document.createElement("script");
