@@ -321,7 +321,7 @@
 
   <script>
     const API_URL = "https://script.google.com/macros/s/AKfycbw04UhEzysOFpkwGU5QzC-uskg6pyUZ3Gt7r5aodK8rSwYxX-CIfMae4FH-cBIm0SrXiQ/exec";
-    const STORE_KEY = "labor9_exam_v6";
+    const STORE_KEY = "labor9_exam_v7";
     const ASK_KEY_STORAGE = "labor9_ask_gemini_key";
 
     let rounds = [];
@@ -334,6 +334,7 @@
     let loaded = false;
     let records = {};
     let pendingForceGrade = false;
+    let saveCbSeq = 0;
 
     try {
       records = JSON.parse(localStorage.getItem(STORE_KEY) || "{}");
@@ -377,18 +378,12 @@
       const statusEl = document.getElementById("statusText");
       if (statusEl) statusEl.textContent = rKey + " 기록 저장 중...";
 
-      try {
-let saveCbSeq = 0;
-
-    function saveRoundRecord(rKey, roundRec) {
-      const cleanRec = normalizeRecord(roundRec);
-      records[rKey] = cleanRec;
-      try {
-        localStorage.setItem(STORE_KEY, JSON.stringify(records));
-      } catch (e) {}
-
-      const statusEl = document.getElementById("statusText");
-      if (statusEl) statusEl.textContent = rKey + " 기록 저장 중...";
+      const compactPayload = {
+        ans: cleanRec.ans,
+        optMarks: cleanRec.optMarks,
+        singleGraded: cleanRec.singleGraded,
+        graded: cleanRec.graded
+      };
 
       const cbName = "onRecordSaved_" + (++saveCbSeq) + "_" + Date.now();
       const scriptEl = document.createElement("script");
@@ -434,7 +429,7 @@ let saveCbSeq = 0;
       const query =
         "action=saveRoundRecord" +
         "&round=" + encodeURIComponent(rKey) +
-        "&payload=" + encodeURIComponent(JSON.stringify(cleanRec)) +
+        "&payload=" + encodeURIComponent(JSON.stringify(compactPayload)) +
         "&callback=" + encodeURIComponent(cbName) +
         "&_=" + Date.now();
 
