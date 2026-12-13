@@ -98,6 +98,10 @@
       padding-bottom: 2px;
     }
     .bar::-webkit-scrollbar { display: none; }
+    .bar.wrap-bar {
+      flex-wrap: wrap;
+      overflow-x: visible;
+    }
     select, .chip, .btn {
       flex: 0 0 auto;
       border-radius: 8px;
@@ -498,12 +502,12 @@
         <button class="chip active" data-eng-mode="VOCAB" type="button">문제 출현 단어장</button>
         <button class="chip" data-eng-mode="LEXIS" type="button">어휘·문항 복습</button>
       </div>
-      <div class="bar" id="vocabMasteryBar" style="display:none;">
+      <div class="bar wrap-bar" id="vocabMasteryBar" style="display:none;">
         <button class="chip active" data-mastery="UNSEEN" type="button">미분류(새 단어)</button>
         <button class="chip" data-mastery="UNKNOWN" type="button">모르는 단어</button>
         <button class="chip" data-mastery="KNOWN" type="button">아는 단어</button>
         <button class="chip" data-mastery="ALL" type="button">전체</button>
-        <button class="chip" id="vocabSingleBtn" type="button">한단어씩</button>
+        <button class="chip" id="vocabSingleBtn" type="button" style="margin-left:auto;">한단어씩</button>
       </div>
     </div>
 
@@ -562,31 +566,31 @@
 
   <script>
     const API_URL = "https://script.google.com/macros/s/AKfycbwctxyyvWugbXSJFbDsR1n2nrJ2qb6uBz8KGxk40EcvZUFqvsev-aCLfemmEy6yRFRRWA/exec";
-    const STORE_KEY = "labor9_exam_v26";
+    const STORE_KEY = "labor9_exam_v27";
     const ASK_KEY_STORAGE = "labor9_ask_gemini_key";
-    const DRILL_STATE_KEY = "labor9_morning_drill_v11";
-    const VOCAB_MASTERY_KEY = "labor9_vocab_mastery_v6";
-    const CUSTOM_MEANINGS_KEY = "labor9_custom_vocab_meanings_v5";
-    const KO_DICT_CACHE_KEY = "labor9_ko_dict_cache_v2";
+    const DRILL_STATE_KEY = "labor9_morning_drill_v12";
+    const VOCAB_MASTERY_KEY = "labor9_vocab_mastery_v7";
+    const CUSTOM_MEANINGS_KEY = "labor9_custom_vocab_meanings_v6";
+    const KO_DICT_CACHE_KEY = "labor9_ko_dict_cache_v3";
 
     let rounds = [];
     let vocabList = [];
-    let vocabMasteryFilter = "UNSEEN"; // 기본: 아직 분류 안 한 단어만 보여주고, 분류된 단어는 목록에서 빠짐
+    let vocabMasteryFilter = "UNSEEN";
     let vocabSingleMode = false;
     let vocabSingleIdx = 0;
     let vocabPageSize = 50;
     let vocabShownCount = 50;
     let revealedVocabMap = {};
     let editingVocabMap = {};
-    let vocabMastery = {}; // { [lowerWord]: "KNOWN" | "UNKNOWN" }
-    let customMeanings = {}; // { [lowerWord]: "직접 입력/수정한 뜻" }
-    let koDictCache = {}; // { [lowerWord]: "한국어 뜻" }
+    let vocabMastery = {};
+    let customMeanings = {};
+    let koDictCache = {};
     let fetchingKoWords = new Set();
 
     let rIdx = 0;
     let activeTab = "SOLVE";
-    let reviewFilter = "MARKED_OPT"; // "MARKED_OPT" | "WRONG" | "CONCEPT_Q"
-    let engSubMode = "VOCAB"; // "VOCAB" | "LEXIS"
+    let reviewFilter = "MARKED_OPT";
+    let engSubMode = "VOCAB";
     let subFilter = "ALL";
     let singleMode = false;
     let singleIdx = 0;
@@ -837,7 +841,6 @@
           }
         }
       } catch (e) {
-        // 네트워크 실패 시 조용히 무시
       } finally {
         fetchingKoWords.delete(lower);
       }
