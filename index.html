@@ -565,13 +565,13 @@
   </div>
 
   <script>
-    const API_URL = "https://script.google.com/macros/s/AKfycbzWJ7Mc-fGGvLIpQX2IVzej9x0l7sMCqF7CAqSZb5uvMyvHpIsXd1rDSYw1_rUTy3mqJA/exec";
-    const STORE_KEY = "labor9_exam_v27";
+    const API_URL = "https://script.google.com/macros/s/AKfycbwctxyyvWugbXSJFbDsR1n2nrJ2qb6uBz8KGxk40EcvZUFqvsev-aCLfemmEy6yRFRRWA/exec";
+    const STORE_KEY = "labor9_exam_v28";
     const ASK_KEY_STORAGE = "labor9_ask_gemini_key";
-    const DRILL_STATE_KEY = "labor9_morning_drill_v12";
-    const VOCAB_MASTERY_KEY = "labor9_vocab_mastery_v7";
-    const CUSTOM_MEANINGS_KEY = "labor9_custom_vocab_meanings_v6";
-    const KO_DICT_CACHE_KEY = "labor9_ko_dict_cache_v3";
+    const DRILL_STATE_KEY = "labor9_morning_drill_v13";
+    const VOCAB_MASTERY_KEY = "labor9_vocab_mastery_v8";
+    const CUSTOM_MEANINGS_KEY = "labor9_custom_vocab_meanings_v7";
+    const KO_DICT_CACHE_KEY = "labor9_ko_dict_cache_v4";
 
     let rounds = [];
     let vocabList = [];
@@ -601,6 +601,7 @@
     let saveTimer = null;
     let pendingSaveKey = null;
     let pendingSaveRec = null;
+    let vocabSaveTimer = null;
     let drillAnswers = {};
 
     try { records = JSON.parse(localStorage.getItem(STORE_KEY) || "{}"); } catch (e) { records = {}; }
@@ -609,12 +610,69 @@
     try { customMeanings = JSON.parse(localStorage.getItem(CUSTOM_MEANINGS_KEY) || "{}"); } catch (e) { customMeanings = {}; }
     try { koDictCache = JSON.parse(localStorage.getItem(KO_DICT_CACHE_KEY) || "{}"); } catch (e) { koDictCache = {}; }
 
+    function flushVocabStateToServer() {
+      const payloadObj = {
+        mastery: vocabMastery,
+        customMeanings: customMeanings
+      };
+      const encodedPayload = encodeURIComponent(JSON.stringify(payloadObj));
+      if (encodedPayload.length > 6500) return;
+
+      const cbName = "onVocabSaved_" + (++saveCbSeq) + "_" + Date.now();
+      const scriptEl = document.createElement("script");
+      let finished = false;
+
+      const timeout = setTimeout(function() {
+        if (finished) return;
+        finished = true;
+        cleanup();
+      }, 9000);
+
+      function cleanup() {
+        clearTimeout(timeout);
+        try { delete window[cbName]; } catch (e) { window[cbName] = undefined; }
+        if (scriptEl && scriptEl.parentNode) scriptEl.parentNode.removeChild(scriptEl);
+      }
+
+      window[cbName] = function() {
+        if (finished) return;
+        finished = true;
+        cleanup();
+      };
+
+      scriptEl.onerror = function() {
+        if (finished) return;
+        finished = true;
+        cleanup();
+      };
+
+      scriptEl.src =
+        API_URL +
+        (API_URL.indexOf("?") === -1 ? "?" : "&") +
+        "action=saveVocabState" +
+        "&payload=" + encodedPayload +
+        "&callback=" + encodeURIComponent(cbName) +
+        "&_=" + Date.now();
+
+      document.body.appendChild(scriptEl);
+    }
+
+    function scheduleVocabStateSave() {
+      if (vocabSaveTimer) clearTimeout(vocabSaveTimer);
+      vocabSaveTimer = setTimeout(function() {
+        vocabSaveTimer = null;
+        flushVocabStateToServer();
+      }, 150);
+    }
+
     function saveVocabMastery() {
       try { localStorage.setItem(VOCAB_MASTERY_KEY, JSON.stringify(vocabMastery)); } catch (e) {}
+      scheduleVocabStateSave();
     }
 
     function saveCustomMeanings() {
       try { localStorage.setItem(CUSTOM_MEANINGS_KEY, JSON.stringify(customMeanings)); } catch (e) {}
+      scheduleVocabStateSave();
     }
 
     function saveKoDictCache() {
@@ -1378,6 +1436,33 @@
         }
         rounds = Array.isArray(data.rounds) ? data.rounds : [];
         vocabList = Array.isArray(data.vocab) ? data.vocab : [];
+
+        // 서버 단어장 알아요/몰라요 및 직접 수정 뜻 병합 (서버 우선)
+        const serverVocabState = (data && data.vocabState && typeof data.vocabState === "object")
+          ? data.vocabState
+          : {};
+        const serverMastery = (serverVocabState.mastery && typeof serverVocabState.mastery === "object")
+          ? serverVocabState.mastery
+          : {};
+        const serverCustom = (serverVocabState.customMeanings && typeof serverVocabState.customMeanings === "object")
+          ? serverVocabState.customMeanings
+          : {};
+
+        if (Object.keys(serverMastery).length > 0) {
+          vocabMastery = Object.assign({}, serverMastery);
+        } else {
+          vocabMastery = Object.assign({}, vocabMastery);
+        }
+        if (Object.keys(serverCustom).length > 0) {
+          customMeanings = Object.assign({}, serverCustom);
+        } else {
+          customMeanings = Object.assign({}, customMeanings);
+        }
+
+        try {
+          localStorage.setItem(VOCAB_MASTERY_KEY, JSON.stringify(vocabMastery));
+          localStorage.setItem(CUSTOM_MEANINGS_KEY, JSON.stringify(customMeanings));
+        } catch (e) {}
 
         rounds.forEach(function(r, idx) {
           const key = String(r.round || idx);
