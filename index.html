@@ -9,7 +9,7 @@
       --bg: #f4f6f9;
       --card: #ffffff;
       --primary: #1e3a8a;
-      --primary-light: #eff6ff:
+      --primary-light: #eff6ff;
       --border: #e2e8f0;
       --text: #1e293b;
       --muted: #64748b;
@@ -347,7 +347,9 @@
 
       const cloudAnsCount = Object.keys((cloudR && cloudR.ans) || {}).length;
       const localAnsCount = Object.keys((localR && localR.ans) || {}).length;
-      const base = cloudAnsCount >= localAnsCount ? Object.assign({}, localR, cloudR) : Object.assign({}, cloudR, localR);
+      const base = cloudAnsCount >= localAnsCount
+        ? Object.assign({}, localR, cloudR)
+        : Object.assign({}, cloudR, localR);
 
       base.ans = Object.assign({}, (cloudR && cloudR.ans) || {}, (localR && localR.ans) || {});
       base.optMarks = Object.assign({}, (cloudR && cloudR.optMarks) || {}, (localR && localR.optMarks) || {});
@@ -395,6 +397,17 @@
         });
       } catch (e) {}
     }
+
+    function getRec(rKey) {
+      if (!records[rKey]) {
+        records[rKey] = { ans: {}, optMarks: {}, graded: false, singleGraded: {}, qa: {} };
+      }
+      if (!records[rKey].optMarks) records[rKey].optMarks = {};
+      if (!records[rKey].singleGraded) records[rKey].singleGraded = {};
+      if (!records[rKey].qa) records[rKey].qa = {};
+      return records[rKey];
+    }
+
     function isQuestionRevealed(rec, qId) {
       return Boolean(rec.graded || rec.singleGraded[qId]);
     }
@@ -435,7 +448,7 @@
         return;
       }
       rounds = Array.isArray(data.rounds) ? data.rounds : [];
-    if (data.cloudRecords && typeof data.cloudRecords === "object") {
+      if (data.cloudRecords && typeof data.cloudRecords === "object") {
         records = mergeAllRecords(data.cloudRecords, records);
         try { localStorage.setItem(STORE_KEY, JSON.stringify(records)); } catch (e) {}
       }
@@ -722,7 +735,6 @@
           exp.appendChild(c);
         }
 
-        // 전체보기 모드에서는 문항별 질문 상자를 숨겨 화면을 간결하게 유지
         if (singleMode) {
           const askBox = document.createElement("div");
           askBox.className = "ask-box";
