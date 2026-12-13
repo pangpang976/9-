@@ -17,6 +17,8 @@
       --ok-bg: #f0fdf4;
       --bad: #b91c1c;
       --bad-bg: #fef2f2;
+      --amber: #b45309;
+      --amber-bg: #fffbeb;
     }
     * { box-sizing: border-box; }
     body {
@@ -121,6 +123,48 @@
       border-radius: 12px;
       padding: 15px;
       margin-bottom: 12px;
+    }
+    .drill-banner {
+      background: #fff;
+      border: 1.5px solid #bfdbfe;
+      border-radius: 12px;
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+    .drill-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 8px;
+    }
+    .drill-badge {
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--primary);
+      background: var(--primary-light);
+      padding: 3px 9px;
+      border-radius: 999px;
+    }
+    .drill-q {
+      font-weight: 700;
+      font-size: 0.95rem;
+      margin-bottom: 6px;
+    }
+    .drill-sub {
+      font-size: 0.83rem;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+    .drill-note {
+      margin-top: 10px;
+      padding: 10px 12px;
+      background: #f8fafc;
+      border-left: 3px solid var(--primary);
+      border-radius: 6px;
+      font-size: 0.87rem;
+      white-space: pre-line;
     }
     .round-badge {
       display: inline-block;
@@ -306,8 +350,9 @@
       <div class="bar">
         <button class="chip active" data-rev-filter="MARKED_OPT" type="button">표시 선지 모아보기</button>
         <button class="chip" data-rev-filter="WRONG" type="button">오답 문항 모아보기</button>
-        <button class="chip" data-rev-filter="ALL_SUBJECT" type="button">과목별 전체 모아보기</button>
+        <button class="chip" id="morningDrillBtn" type="button">08:00 개념 질문</button>
       </div>
+      <div id="morningDrillPanel" class="drill-banner" style="display:none;"></div>
     </div>
 
     <div class="bar" id="subBar">
@@ -360,8 +405,9 @@
 
   <script>
     const API_URL = "https://script.google.com/macros/s/AKfycbxIcP-d6FGxhhBpG1Q5X74wuT54u7QYMGq_ariy_sOeKkoGF3E6CDjarF_459SlP5veaA/exec";
-    const STORE_KEY = "labor9_exam_v15";
+    const STORE_KEY = "labor9_exam_v16";
     const ASK_KEY_STORAGE = "labor9_ask_gemini_key";
+    const DRILL_STATE_KEY = "labor9_morning_drill_v1";
 
     let rounds = [];
     let rIdx = 0;
@@ -378,10 +424,26 @@
     let pendingSaveKey = null;
     let pendingSaveRec = null;
 
+    let morningDrillOpen = false;
+    let drillIdx = 0;
+    let drillAnswers = {};
+
     try {
       records = JSON.parse(localStorage.getItem(STORE_KEY) || "{}");
     } catch (e) {
       records = {};
+    }
+
+    try {
+      drillAnswers = JSON.parse(localStorage.getItem(DRILL_STATE_KEY) || "{}");
+    } catch (e) {
+      drillAnswers = {};
+    }
+
+    function saveDrillAnswers() {
+      try {
+        localStorage.setItem(DRILL_STATE_KEY, JSON.stringify(drillAnswers));
+      } catch (e) {}
     }
 
     function normalizeRecord(recObj) {
@@ -543,6 +605,168 @@
 
     function resetViewFiltersForRoundChange() {
       singleIdx = 0;
+    }
+
+    function isLawSubject(subj) {
+      const s = String(subj || "");
+      return s.indexOf("법") !== -1;
+    }
+
+    function buildConceptPromptForItem(item) {
+      const q = item.q;
+      const subj = q.subject || "과목";
+      const opts = Array.isArray(q.options) ? q.options : [];
+      const focusOptText = (typeof item.focusOptIdx === "number" && opts[item.focusOptIdx])
+        ? opts[item.focusOptIdx]
+        : (typeof item.rec.ans[q.id] === "number" && opts[item.rec.ans[q.id]])
+          ? opts[item.rec.ans[q.id]]
+          : "";
+
+      if (subj.indexOf("국어") !== -1) {
+        return {
+          tag: "국어 · 고쳐쓰기/규정 개념",
+          question: focusOptText
+            ? "어제 표시/오답한 선지 「" + focusOptText + "」를 왜 고쳐야 하는지, 적용되는 어문 규정이나 문장 호응 원리를 설명해 보세요."
+            : "문 「" + q.id + ". " + (q.stem || "") + "」에서 정답 판단에 핵심이 된 어문 규정이나 고쳐쓰기 기준을 설명해 보세요.",
+          sub: item.rKey + " · " + subj + (item.reasonLabel ? " (" + item.reasonLabel + ")" : "")
+        };
+      }
+
+      if (isLawSubject(subj)) {
+        return {
+          tag: subj + " · 직상 개념 설명",
+          question: focusOptText
+            ? "선지 「" + focusOptText + "」의 쟁점이 속하는 '직상 개념(상위 법령·제도·원칙 또는 성립/적용 요건)'을 먼저 짚고 핵심 내용을 설명해 보세요."
+            : "문 「" + q.id + ". " + (q.stem || "") + "」에서 다룬 쟁점의 직상 개념과 법적 판단 기준을 설명해 보세요.",
+          sub: item.rKey + " · " + subj + (item.reasonLabel ? " (" + item.reasonLabel + ")" : "")
+        };
+      }
+
+      return {
+        tag: subj + " · 핵심 개념 확인",
+        question: focusOptText
+          ? "선지 「" + focusOptText + "」와 관련된 핵심 개념과 주의 포인트를 스스로 설명해 보세요."
+          : "문 「" + q.id + ". " + (q.stem || "") + "」의 핵심 개념과 오답 함정을 설명해 보세요.",
+        sub: item.rKey + " · " + subj + (item.reasonLabel ? " (" + item.reasonLabel + ")" : "")
+      };
+    }
+
+    function collectMorningDrillItems() {
+      const list = [];
+      rounds.forEach(function(r, idx) {
+        const rKey = String(r.round || idx);
+        const rec = getRec(rKey);
+        const qs = Array.isArray(r.questions) ? r.questions : [];
+        qs.forEach(function(q) {
+          if (subFilter !== "ALL" && q.subject !== subFilter) return;
+          const wrong = isQuestionWrong(rec, q);
+          const markedIndices = getMarkedOptionIndices(rec, q.id);
+          const unsureIdx = markedIndices.find(function(oIdx) {
+            return rec.optMarks && rec.optMarks[q.id] && rec.optMarks[q.id][oIdx] === "unsure";
+          });
+          const ruledIdx = markedIndices.find(function(oIdx) {
+            return rec.optMarks && rec.optMarks[q.id] && rec.optMarks[q.id][oIdx] === "ruled";
+          });
+
+          if (!wrong && markedIndices.length === 0) return;
+
+          const reasons = [];
+          if (wrong) reasons.push("오답");
+          if (typeof unsureIdx === "number") reasons.push("아리송");
+          if (typeof ruledIdx === "number") reasons.push("제외선지");
+
+          const focusOptIdx = wrong
+            ? rec.ans[q.id]
+            : (typeof unsureIdx === "number" ? unsureIdx : ruledIdx);
+
+          list.push({
+            id: rKey + ":" + q.id,
+            roundObj: r,
+            rKey: rKey,
+            rec: rec,
+            q: q,
+            focusOptIdx: focusOptIdx,
+            reasonLabel: reasons.join(" · ")
+          });
+        });
+      });
+      return list;
+    }
+
+    function renderMorningDrillPanel() {
+      const panel = document.getElementById("morningDrillPanel");
+      if (!morningDrillOpen || activeTab !== "REVIEW") {
+        panel.style.display = "none";
+        return;
+      }
+      panel.style.display = "block";
+
+      const items = collectMorningDrillItems();
+      if (items.length === 0) {
+        panel.innerHTML =
+          '<div class="drill-top"><span class="drill-badge">08:00 개념 질문</span></div>' +
+          '<div class="drill-sub">현재 필터 기준으로 오답이나 아리송/제외 선지가 없습니다. 문제를 풀고 표시를 남겨두면 다음 날 8시 복습 질문으로 올라옵니다.</div>';
+        return;
+      }
+
+      if (drillIdx >= items.length) drillIdx = 0;
+      if (drillIdx < 0) drillIdx = items.length - 1;
+      const cur = items[drillIdx];
+      const promptInfo = buildConceptPromptForItem(cur);
+      const savedEntry = drillAnswers[cur.id] || { myNote: "", revealed: false };
+
+      const ansText = (cur.q.options && typeof cur.q.answer === "number" && cur.q.options[cur.q.answer])
+        ? cur.q.options[cur.q.answer]
+        : (Number(cur.q.answer || 0) + 1) + "번";
+      const expText = Array.isArray(cur.q.explanations) && cur.q.explanations.length > 0
+        ? cur.q.explanations.join("\n")
+        : "해설 데이터가 없습니다.";
+      const conceptText = cur.q.concept ? ("\n핵심 개념: " + cur.q.concept) : "";
+
+      panel.innerHTML =
+        '<div class="drill-top">' +
+          '<span class="drill-badge">' + promptInfo.tag + '</span>' +
+          '<span class="nav-pos">' + (drillIdx + 1) + ' / ' + items.length + ' · 다음 날 08:00 복습 큐</span>' +
+        '</div>' +
+        '<div class="drill-sub">' + promptInfo.sub + ' · 문 ' + cur.q.id + '. ' + (cur.q.stem || '') + '</div>' +
+        '<div class="drill-q">' + promptInfo.question + '</div>' +
+        '<textarea id="drillNoteInput" class="ask-input" rows="2" style="width:100%; resize:vertical;" placeholder="머릿속으로 떠올린 개념이나 답을 짧게 적어보세요...">' + (savedEntry.myNote || '') + '</textarea>' +
+        '<div style="display:flex; gap:6px; margin-top:8px; flex-wrap:wrap;">' +
+          '<button class="btn primary" id="drillRevealBtn" type="button">' + (savedEntry.revealed ? '해설 접기' : '모범 해설 보기') + '</button>' +
+          '<button class="btn" id="drillPrevBtn" type="button">이전 질문</button>' +
+          '<button class="btn" id="drillNextBtn" type="button">다음 질문</button>' +
+        '</div>' +
+        (savedEntry.revealed
+          ? '<div class="drill-note"><strong>정답:</strong> ' + ansText + '\n' + expText + conceptText + '</div>'
+          : '');
+
+      document.getElementById("drillNoteInput").oninput = function(e) {
+        drillAnswers[cur.id] = {
+          myNote: e.target.value,
+          revealed: Boolean(savedEntry.revealed)
+        };
+        saveDrillAnswers();
+      };
+
+      document.getElementById("drillRevealBtn").onclick = function() {
+        const noteVal = document.getElementById("drillNoteInput").value;
+        drillAnswers[cur.id] = {
+          myNote: noteVal,
+          revealed: !savedEntry.revealed
+        };
+        saveDrillAnswers();
+        renderMorningDrillPanel();
+      };
+
+      document.getElementById("drillPrevBtn").onclick = function() {
+        drillIdx = (drillIdx - 1 + items.length) % items.length;
+        renderMorningDrillPanel();
+      };
+
+      document.getElementById("drillNextBtn").onclick = function() {
+        drillIdx = (drillIdx + 1) % items.length;
+        renderMorningDrillPanel();
+      };
     }
 
     window.onExamLoaded = function(data) {
@@ -757,9 +981,10 @@
       document.getElementById("solveFooter").style.display = isSolve ? "flex" : "none";
       document.getElementById("singleModeBtn").classList.toggle("active", singleMode);
 
-      document.querySelectorAll("#reviewControls .chip").forEach(function(btn) {
+      document.querySelectorAll("#reviewControls .chip[data-rev-filter]").forEach(function(btn) {
         btn.classList.toggle("active", btn.getAttribute("data-rev-filter") === reviewFilter);
       });
+      document.getElementById("morningDrillBtn").classList.toggle("active", morningDrillOpen);
 
       const currentRound = rounds[rIdx];
       if (isSolve && currentRound) {
@@ -767,6 +992,8 @@
       } else if (!isSolve) {
         document.getElementById("titleText").textContent = "복습 · 회차별 모아보기";
       }
+
+      renderMorningDrillPanel();
 
       const scoreBox = document.getElementById("scoreBox");
       if (isSolve && currentRound) {
@@ -1047,15 +1274,26 @@
       activeTab = "REVIEW";
       singleMode = false;
       singleIdx = 0;
+      const now = new Date();
+      if (now.getHours() >= 8) {
+        morningDrillOpen = true;
+      }
       render();
     };
 
-    document.querySelectorAll("#reviewControls .chip").forEach(function(btn) {
+    document.querySelectorAll("#reviewControls .chip[data-rev-filter]").forEach(function(btn) {
       btn.onclick = function() {
         reviewFilter = btn.getAttribute("data-rev-filter");
         render();
       };
     });
+
+    document.getElementById("morningDrillBtn").onclick = function() {
+      morningDrillOpen = !morningDrillOpen;
+      drillIdx = 0;
+      renderMorningDrillPanel();
+      this.classList.toggle("active", morningDrillOpen);
+    };
 
     document.getElementById("roundSel").onchange = function(e) {
       rIdx = Number(e.target.value) || 0;
@@ -1091,6 +1329,7 @@
         btn.classList.add("active");
         subFilter = btn.getAttribute("data-sub");
         singleIdx = 0;
+        drillIdx = 0;
         render();
       };
     });
