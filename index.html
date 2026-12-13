@@ -378,29 +378,68 @@
       if (statusEl) statusEl.textContent = rKey + " 기록 저장 중...";
 
       try {
-fetch(API_URL, {
-        method: "POST",
-        headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify({
-          action: "saveRoundRecord",
-          round: rKey,
-          userRecord: cleanRec
-        })
-      })
-        .then(function(res) { return res.json(); })
-        .then(function(out) {
-          if (statusEl && loaded) {
-            statusEl.textContent = out && out.ok
-              ? ("연동 완료 · 총 " + rounds.length + "회차 (서버 저장됨)")
-              : ("저장 응답 이상: " + JSON.stringify(out));
-          }
-        })
-        .catch(function(err) {
-          if (statusEl && loaded) {
-            statusEl.textContent = "서버 저장 실패: " + err.message;
-          }
-        });
+let saveCbSeq = 0;
+
+    function saveRoundRecord(rKey, roundRec) {
+      const cleanRec = normalizeRecord(roundRec);
+      records[rKey] = cleanRec;
+      try {
+        localStorage.setItem(STORE_KEY, JSON.stringify(records));
       } catch (e) {}
+
+      const statusEl = document.getElementById("statusText");
+      if (statusEl) statusEl.textContent = rKey + " 기록 저장 중...";
+
+      const cbName = "onRecordSaved_" + (++saveCbSeq) + "_" + Date.now();
+      const scriptEl = document.createElement("script");
+      let finished = false;
+
+      const timer = setTimeout(function() {
+        if (finished) return;
+        finished = true;
+        cleanup();
+        if (statusEl && loaded) {
+          statusEl.textContent = "연동 완료 · 총 " + rounds.length + "회차 (저장 시간 초과)";
+        }
+      }, 8000);
+
+      function cleanup() {
+        clearTimeout(timer);
+        try { delete window[cbName]; } catch (e) { window[cbName] = undefined; }
+        if (scriptEl && scriptEl.parentNode) scriptEl.parentNode.removeChild(scriptEl);
+      }
+
+      window[cbName] = function(res) {
+        if (finished) return;
+        finished = true;
+        cleanup();
+        if (statusEl && loaded) {
+          if (res && res.ok) {
+            statusEl.textContent = "연동 완료 · 총 " + rounds.length + "회차 (서버 저장됨)";
+          } else {
+            statusEl.textContent = "저장 오류: " + ((res && res.error) || "응답 실패");
+          }
+        }
+      };
+
+      scriptEl.onerror = function() {
+        if (finished) return;
+        finished = true;
+        cleanup();
+        if (statusEl && loaded) {
+          statusEl.textContent = "서버 저장 실패: 스크립트 호출 오류";
+        }
+      };
+
+      const query =
+        "action=saveRoundRecord" +
+        "&round=" + encodeURIComponent(rKey) +
+        "&payload=" + encodeURIComponent(JSON.stringify(cleanRec)) +
+        "&callback=" + encodeURIComponent(cbName) +
+        "&_=" + Date.now();
+
+      scriptEl.src = API_URL + (API_URL.indexOf("?") === -1 ? "?" : "&") + query;
+      document.body.appendChild(scriptEl);
     }
 
     function getRec(rKey) {
