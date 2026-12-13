@@ -678,6 +678,30 @@
       return /(어법|문법|밑줄|틀린|고쳐|시제|수일치|분사|관계사|접속사|가정법|도치|병렬)/i.test(combined);
     }
 
+    function extractWordMeaningFromExplanations(word, q) {
+      const target = String(word || "").toLowerCase();
+      const lines = Array.isArray(q.explanations) ? q.explanations : [];
+      const joined = lines.join(" ");
+
+      // 1) word(뜻) 패턴 매칭
+      const parenRegex = new RegExp("\\b" + target + "\\b\\s*\\(([^)]+)\\)", "i");
+      const m1 = joined.match(parenRegex);
+      if (m1 && m1[1]) return m1[1].trim();
+
+      // 2) 'word' ... 뜻 또는 "word" ... 뜻 패턴이 있는 줄 찾기
+      for (let i = 0; i < lines.length; i++) {
+        const line = String(lines[i] || "");
+        const wordRegex = new RegExp("['\"‘’“”]?" + target + "['\"‘’“”]?", "i");
+        if (wordRegex.test(line)) {
+          const cleaned = line.replace(/\s+/g, " ").trim();
+          return cleaned.length > 90 ? cleaned.slice(0, 90) + "..." : cleaned;
+        }
+      }
+
+      // 3) 개별 뜻이 없으면 긴 해설 전체를 붙이지 않고 짧게 안내
+      return "단독 뜻 미등록 · 문항 해설에서 문맥 확인";
+    }
+
     function collectEnglishWordsFromRounds() {
       const stopWords = new Set([
         "the", "and", "for", "that", "with", "this", "from", "have", "has", "had",
@@ -708,7 +732,7 @@
                 map.set(key, {
                   id: rKey + ":" + q.id + ":" + key,
                   word: w,
-                  meaning: String(v.meaning || (Array.isArray(q.explanations) ? q.explanations.join("\n") : "해설에서 뜻을 확인하세요.")),
+                  meaning: String(v.meaning || extractWordMeaningFromExplanations(w, q)),
                   roundLabel: rKey + " · 문 " + q.id
                 });
               }
@@ -722,9 +746,6 @@
           ].join(" ");
 
           const matches = rawText.match(/[A-Za-z][A-Za-z'-]{2,}/g) || [];
-          const expHint = Array.isArray(q.explanations) && q.explanations.length > 0
-            ? q.explanations.join(" / ")
-            : (q.concept || "문항 해설을 참고하세요.");
 
           matches.forEach(function(token) {
             const clean = token.replace(/^['-]+|['-]+$/g, "");
@@ -734,7 +755,7 @@
               map.set(lower, {
                 id: rKey + ":" + q.id + ":" + lower,
                 word: clean,
-                meaning: "문항 해설 참고: " + expHint,
+                meaning: extractWordMeaningFromExplanations(clean, q),
                 roundLabel: rKey + " · 문 " + q.id
               });
             }
