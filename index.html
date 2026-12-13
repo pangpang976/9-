@@ -152,37 +152,27 @@
     .vocab-card {
       background: #fff;
       border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 14px 16px;
-      margin-bottom: 10px;
+      border-radius: 14px;
+      padding: 16px 18px;
+      margin-bottom: 12px;
       user-select: none;
       transition: border-color 0.15s ease;
     }
-    .vocab-card.is-known {
-      border-color: #bbf7d0;
-      background: #fafffc;
-    }
-    .vocab-card.is-unknown {
-      border-color: #fecaca;
+    .vocab-card.single-focus {
+      padding: 22px 20px;
     }
     .vocab-top {
       display: flex;
       justify-content: space-between;
       align-items: center;
       gap: 8px;
-      margin-bottom: 6px;
+      margin-bottom: 10px;
     }
-    .vocab-word-row {
+    .vocab-badges {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 6px;
       flex-wrap: wrap;
-      cursor: pointer;
-    }
-    .vocab-word {
-      font-size: 1.06rem;
-      font-weight: 800;
-      color: var(--text);
     }
     .custom-tag {
       font-size: 0.72rem;
@@ -212,6 +202,23 @@
       font-weight: 600;
       cursor: pointer;
     }
+    .vocab-center {
+      text-align: center;
+      padding: 12px 6px 14px;
+      cursor: pointer;
+    }
+    .vocab-word {
+      display: inline-block;
+      font-size: 1.9rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--text);
+      line-height: 1.25;
+      word-break: break-word;
+    }
+    .vocab-card.single-focus .vocab-word {
+      font-size: 2.25rem;
+    }
     .vocab-meaning {
       margin-top: 6px;
       padding: 9px 11px;
@@ -232,12 +239,13 @@
     .vocab-meaning.masked::after {
       content: "터치해서 뜻 보기";
       position: absolute;
-      left: 11px;
+      left: 50%;
       top: 50%;
-      transform: translateY(-50%);
+      transform: translate(-50%, -50%);
       color: #475569;
       font-size: 0.82rem;
       font-weight: 700;
+      white-space: nowrap;
     }
     .vocab-edit-box {
       margin-top: 8px;
@@ -250,7 +258,7 @@
       display: flex;
       justify-content: flex-end;
       gap: 6px;
-      margin-top: 10px;
+      margin-top: 12px;
       flex-wrap: wrap;
     }
     .drill-card {
@@ -491,10 +499,11 @@
         <button class="chip" data-eng-mode="LEXIS" type="button">어휘·문항 복습</button>
       </div>
       <div class="bar" id="vocabMasteryBar" style="display:none;">
-        <button class="chip active" data-mastery="ALL" type="button">전체</button>
-        <button class="chip" data-mastery="UNSEEN" type="button">미분류</button>
+        <button class="chip active" data-mastery="UNSEEN" type="button">미분류(새 단어)</button>
         <button class="chip" data-mastery="UNKNOWN" type="button">모르는 단어</button>
         <button class="chip" data-mastery="KNOWN" type="button">아는 단어</button>
+        <button class="chip" data-mastery="ALL" type="button">전체</button>
+        <button class="chip" id="vocabSingleBtn" type="button">한단어씩</button>
       </div>
     </div>
 
@@ -512,6 +521,11 @@
       <button class="btn" id="prevQBtn" type="button">◀ 이전 문제</button>
       <span class="nav-pos" id="singlePosText">1 / 1</span>
       <button class="btn primary" id="nextQBtn" type="button">다음 문제 ▶</button>
+    </div>
+    <div id="vocabNavBottom" class="nav-bar" style="display:none;">
+      <button class="btn" id="prevVocabBtn" type="button">◀ 이전 단어</button>
+      <span class="nav-pos" id="vocabPosText">1 / 1</span>
+      <button class="btn primary" id="nextVocabBtn" type="button">다음 단어 ▶</button>
     </div>
   </div>
 
@@ -548,16 +562,18 @@
 
   <script>
     const API_URL = "https://script.google.com/macros/s/AKfycbwctxyyvWugbXSJFbDsR1n2nrJ2qb6uBz8KGxk40EcvZUFqvsev-aCLfemmEy6yRFRRWA/exec";
-    const STORE_KEY = "labor9_exam_v25";
+    const STORE_KEY = "labor9_exam_v26";
     const ASK_KEY_STORAGE = "labor9_ask_gemini_key";
-    const DRILL_STATE_KEY = "labor9_morning_drill_v10";
-    const VOCAB_MASTERY_KEY = "labor9_vocab_mastery_v5";
-    const CUSTOM_MEANINGS_KEY = "labor9_custom_vocab_meanings_v4";
-    const KO_DICT_CACHE_KEY = "labor9_ko_dict_cache_v1";
+    const DRILL_STATE_KEY = "labor9_morning_drill_v11";
+    const VOCAB_MASTERY_KEY = "labor9_vocab_mastery_v6";
+    const CUSTOM_MEANINGS_KEY = "labor9_custom_vocab_meanings_v5";
+    const KO_DICT_CACHE_KEY = "labor9_ko_dict_cache_v2";
 
     let rounds = [];
     let vocabList = [];
-    let vocabMasteryFilter = "ALL"; // "ALL" | "UNSEEN" | "UNKNOWN" | "KNOWN"
+    let vocabMasteryFilter = "UNSEEN"; // 기본: 아직 분류 안 한 단어만 보여주고, 분류된 단어는 목록에서 빠짐
+    let vocabSingleMode = false;
+    let vocabSingleIdx = 0;
     let vocabPageSize = 50;
     let vocabShownCount = 50;
     let revealedVocabMap = {};
@@ -924,12 +940,13 @@
 
       const filteredWords = examWords.filter(function(item) {
         const m = getWordMastery(item.word);
-        if (vocabMasteryFilter !== "ALL" && m !== vocabMasteryFilter) return false;
-        return true;
+        if (vocabMasteryFilter === "ALL") return true;
+        return m === vocabMasteryFilter;
       });
 
-      const knownCount = examWords.filter(function(x) { return getWordMastery(x.word) === "KNOWN"; }).length;
+      const unseenCount = examWords.filter(function(x) { return getWordMastery(x.word) === "UNSEEN"; }).length;
       const unknownCount = examWords.filter(function(x) { return getWordMastery(x.word) === "UNKNOWN"; }).length;
+      const knownCount = examWords.filter(function(x) { return getWordMastery(x.word) === "KNOWN"; }).length;
 
       const toolbar = document.createElement("div");
       toolbar.className = "vocab-toolbar";
@@ -937,64 +954,78 @@
       const countSpan = document.createElement("span");
       countSpan.className = "vocab-count";
       countSpan.textContent =
-        "문제 출현 " + filteredWords.length + "/" + examWords.length +
-        "개 · 아는 단어 " + knownCount + " · 모르는 단어 " + unknownCount;
+        "미분류 " + unseenCount + " · 모르는 단어 " + unknownCount + " · 아는 단어 " + knownCount;
 
       toolbar.appendChild(countSpan);
       container.appendChild(toolbar);
 
+      const vocabNavBottom = document.getElementById("vocabNavBottom");
+
       if (filteredWords.length === 0) {
+        vocabNavBottom.style.display = "none";
         const emptyCard = document.createElement("div");
         emptyCard.className = "card";
-        emptyCard.textContent = "현재 조건에 맞는 문제 출현 단어가 없습니다.";
+        emptyCard.textContent =
+          vocabMasteryFilter === "UNSEEN"
+            ? "아직 분류 안 한 단어가 없습니다. '모르는 단어' 탭에서 다시 외워보세요!"
+            : "해당 상태의 단어가 없습니다.";
         container.appendChild(emptyCard);
         return;
       }
 
-      const slice = filteredWords.slice(0, vocabShownCount);
-      slice.forEach(function(item, idx) {
+      let itemsToRender;
+      if (vocabSingleMode) {
+        if (vocabSingleIdx >= filteredWords.length) vocabSingleIdx = filteredWords.length - 1;
+        if (vocabSingleIdx < 0) vocabSingleIdx = 0;
+        itemsToRender = [filteredWords[vocabSingleIdx]];
+        vocabNavBottom.style.display = "flex";
+        document.getElementById("vocabPosText").textContent = (vocabSingleIdx + 1) + " / " + filteredWords.length + "단어";
+        document.getElementById("prevVocabBtn").disabled = vocabSingleIdx <= 0;
+        document.getElementById("nextVocabBtn").disabled = vocabSingleIdx >= filteredWords.length - 1;
+      } else {
+        vocabNavBottom.style.display = "none";
+        itemsToRender = filteredWords.slice(0, vocabShownCount);
+      }
+
+      itemsToRender.forEach(function(item, idx) {
         if (!item.meaning) {
           fetchKoreanMeaningIfNeeded(item.lower);
         }
 
         const lowerKey = item.lower;
-        const cardToggleKey = lowerKey + ":" + idx;
+        const cardToggleKey = lowerKey + ":" + (vocabSingleMode ? vocabSingleIdx : idx);
         const isOpen = Boolean(revealedVocabMap[cardToggleKey]);
         const isEditing = Boolean(editingVocabMap[lowerKey]);
         const mastery = getWordMastery(item.word);
 
         const card = document.createElement("div");
         card.className = "vocab-card" +
+          (vocabSingleMode ? " single-focus" : "") +
           (mastery === "KNOWN" ? " is-known" : (mastery === "UNKNOWN" ? " is-unknown" : ""));
 
         const top = document.createElement("div");
         top.className = "vocab-top";
 
-        const wordRow = document.createElement("div");
-        wordRow.className = "vocab-word-row";
-
-        const wordEl = document.createElement("span");
-        wordEl.className = "vocab-word";
-        wordEl.textContent = item.word || "";
-        wordRow.appendChild(wordEl);
+        const badges = document.createElement("div");
+        badges.className = "vocab-badges";
 
         if (item.hasCustom) {
           const custBadge = document.createElement("span");
           custBadge.className = "custom-tag";
           custBadge.textContent = "직접 수정";
-          wordRow.appendChild(custBadge);
+          badges.appendChild(custBadge);
         }
 
         if (mastery === "KNOWN") {
           const kBadge = document.createElement("span");
           kBadge.className = "status-pill known";
           kBadge.textContent = "아는 단어";
-          wordRow.appendChild(kBadge);
+          badges.appendChild(kBadge);
         } else if (mastery === "UNKNOWN") {
           const uBadge = document.createElement("span");
           uBadge.className = "status-pill unknown";
           uBadge.textContent = "모르는 단어";
-          wordRow.appendChild(uBadge);
+          badges.appendChild(uBadge);
         }
 
         const metaEl = document.createElement("span");
@@ -1006,12 +1037,21 @@
           revealedVocabMap[cardToggleKey] = !revealedVocabMap[cardToggleKey];
           render();
         }
-        wordRow.onclick = toggleMeaning;
         metaEl.onclick = toggleMeaning;
 
-        top.appendChild(wordRow);
+        top.appendChild(badges);
         top.appendChild(metaEl);
         card.appendChild(top);
+
+        const centerWordBox = document.createElement("div");
+        centerWordBox.className = "vocab-center";
+        centerWordBox.onclick = toggleMeaning;
+
+        const wordEl = document.createElement("span");
+        wordEl.className = "vocab-word";
+        wordEl.textContent = item.word || "";
+        centerWordBox.appendChild(wordEl);
+        card.appendChild(centerWordBox);
 
         const meaningEl = document.createElement("div");
         meaningEl.className = isOpen ? "vocab-meaning" : "vocab-meaning masked";
@@ -1078,8 +1118,8 @@
         const editBtn = document.createElement("button");
         editBtn.type = "button";
         editBtn.className = "btn";
-        editBtn.style.padding = "5px 10px";
-        editBtn.style.fontSize = "0.8rem";
+        editBtn.style.padding = "6px 11px";
+        editBtn.style.fontSize = "0.82rem";
         editBtn.textContent = isEditing ? "편집 중" : "뜻 수정";
         editBtn.onclick = function(e) {
           e.stopPropagation();
@@ -1090,8 +1130,8 @@
         const knowBtn = document.createElement("button");
         knowBtn.type = "button";
         knowBtn.className = "btn" + (mastery === "KNOWN" ? " know-active" : "");
-        knowBtn.style.padding = "5px 10px";
-        knowBtn.style.fontSize = "0.8rem";
+        knowBtn.style.padding = "6px 11px";
+        knowBtn.style.fontSize = "0.82rem";
         knowBtn.textContent = "알아요";
         knowBtn.onclick = function(e) {
           e.stopPropagation();
@@ -1102,8 +1142,8 @@
         const unknowBtn = document.createElement("button");
         unknowBtn.type = "button";
         unknowBtn.className = "btn" + (mastery === "UNKNOWN" ? " unknow-active" : "");
-        unknowBtn.style.padding = "5px 10px";
-        unknowBtn.style.fontSize = "0.8rem";
+        unknowBtn.style.padding = "6px 11px";
+        unknowBtn.style.fontSize = "0.82rem";
         unknowBtn.textContent = "몰라요";
         unknowBtn.onclick = function(e) {
           e.stopPropagation();
@@ -1119,9 +1159,9 @@
           const resetBtn = document.createElement("button");
           resetBtn.type = "button";
           resetBtn.className = "btn";
-          resetBtn.style.padding = "5px 10px";
-          resetBtn.style.fontSize = "0.8rem";
-          resetBtn.textContent = "분류 해제";
+          resetBtn.style.padding = "6px 11px";
+          resetBtn.style.fontSize = "0.82rem";
+          resetBtn.textContent = "미분류로 되돌리기";
           resetBtn.onclick = function(e) {
             e.stopPropagation();
             setWordMastery(item.word, "UNSEEN");
@@ -1134,13 +1174,13 @@
         container.appendChild(card);
       });
 
-      if (filteredWords.length > vocabShownCount) {
+      if (!vocabSingleMode && filteredWords.length > vocabShownCount) {
         const moreBtn = document.createElement("button");
         moreBtn.type = "button";
         moreBtn.className = "btn";
         moreBtn.style.width = "100%";
         moreBtn.style.marginTop = "4px";
-        moreBtn.textContent = "더 보기 (" + slice.length + " / " + filteredWords.length + ")";
+        moreBtn.textContent = "더 보기 (" + itemsToRender.length + " / " + filteredWords.length + ")";
         moreBtn.onclick = function() {
           vocabShownCount += vocabPageSize;
           render();
@@ -1544,6 +1584,7 @@
       document.getElementById("vocabMasteryBar").style.display = showVocabMasteryBar ? "flex" : "none";
       document.getElementById("solveFooter").style.display = isSolve ? "flex" : "none";
       document.getElementById("singleModeBtn").classList.toggle("active", singleMode);
+      document.getElementById("vocabSingleBtn").classList.toggle("active", vocabSingleMode);
 
       document.querySelectorAll("#reviewControls .chip[data-rev-filter]").forEach(function(btn) {
         btn.classList.toggle("active", btn.getAttribute("data-rev-filter") === reviewFilter);
@@ -1583,6 +1624,7 @@
       }
 
       const singleNavBottom = document.getElementById("singleNavBottom");
+      const vocabNavBottom = document.getElementById("vocabNavBottom");
       const list = document.getElementById("list");
       list.innerHTML = "";
 
@@ -1591,6 +1633,8 @@
         renderVocabCards(list);
         return;
       }
+
+      vocabNavBottom.style.display = "none";
 
       if (!isSolve && reviewFilter === "CONCEPT_Q") {
         singleNavBottom.style.display = "none";
@@ -1869,6 +1913,7 @@
       btn.onclick = function() {
         engSubMode = btn.getAttribute("data-eng-mode");
         vocabShownCount = vocabPageSize;
+        vocabSingleIdx = 0;
         render();
       };
     });
@@ -1877,9 +1922,30 @@
       btn.onclick = function() {
         vocabMasteryFilter = btn.getAttribute("data-mastery");
         vocabShownCount = vocabPageSize;
+        vocabSingleIdx = 0;
         render();
       };
     });
+
+    document.getElementById("vocabSingleBtn").onclick = function() {
+      vocabSingleMode = !vocabSingleMode;
+      vocabSingleIdx = 0;
+      render();
+    };
+
+    document.getElementById("prevVocabBtn").onclick = function() {
+      if (vocabSingleIdx > 0) {
+        vocabSingleIdx--;
+        render();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+    };
+
+    document.getElementById("nextVocabBtn").onclick = function() {
+      vocabSingleIdx++;
+      render();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    };
 
     document.getElementById("roundSel").onchange = function(e) {
       rIdx = Number(e.target.value) || 0;
@@ -1915,6 +1981,7 @@
         btn.classList.add("active");
         subFilter = btn.getAttribute("data-sub");
         singleIdx = 0;
+        vocabSingleIdx = 0;
         render();
       };
     });
