@@ -1761,4 +1761,265 @@
           copyPromptBtn.style.fontSize = "0.82rem";
           copyPromptBtn.textContent = "복사";
 
-          ask
+          askRow.appendChild(askInput);
+          askRow.appendChild(askSendBtn);
+          askRow.appendChild(copyPromptBtn);
+          askBox.appendChild(askRow);
+
+          const qaList = Array.isArray(rec.qa[q.id]) ? rec.qa[q.id] : [];
+          const qaContainer = document.createElement("div");
+
+          function paintQaHistory() {
+            qaContainer.innerHTML = "";
+            qaList.forEach(function(entry) {
+              const box = document.createElement("div");
+              box.className = "ask-reply";
+              box.innerHTML = "<strong>Q.</strong> " + entry.q + "\n<strong>A.</strong> " + entry.a;
+              qaContainer.appendChild(box);
+            });
+          }
+          paintQaHistory();
+          askBox.appendChild(qaContainer);
+
+          copyPromptBtn.onclick = function() {
+            const questionText = askInput.value.trim() || "이 문제의 정답 근거와 오답 선지가 틀린 이유를 자세히 설명해 주세요.";
+            const fullPrompt = buildQuestionPrompt(r, q, rec.ans[q.id], questionText);
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(fullPrompt).then(function() {
+                alert("질문 프롬프트를 복사했습니다.");
+              }).catch(function() {
+                prompt("복사해서 질문해 주세요:", fullPrompt);
+              });
+            } else {
+              prompt("복사해서 질문해 주세요:", fullPrompt);
+            }
+          };
+
+          askSendBtn.onclick = async function() {
+            const questionText = askInput.value.trim();
+            if (!questionText) {
+              alert("질문 내용을 먼저 입력해 주세요.");
+              askInput.focus();
+              return;
+            }
+            const savedKey = localStorage.getItem(ASK_KEY_STORAGE) || "";
+            if (!savedKey) {
+              const fullPrompt = buildQuestionPrompt(r, q, rec.ans[q.id], questionText);
+              if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(fullPrompt).catch(function() {});
+              }
+              alert("질문 API 키가 없어 프롬프트를 복사했습니다. 상단 '질문 API 설정'에 키를 넣으면 바로 답변을 받을 수 있습니다.");
+              return;
+            }
+
+            askSendBtn.disabled = true;
+            askSendBtn.textContent = "답변 중...";
+            try {
+              const fullPrompt = buildQuestionPrompt(r, q, rec.ans[q.id], questionText);
+              const answerText = await askGeminiAboutQuestion(savedKey, fullPrompt);
+              qaList.push({ q: questionText, a: answerText });
+              rec.qa[q.id] = qaList;
+              saveRoundRecord(rKey, rec, false);
+              askInput.value = "";
+              paintQaHistory();
+            } catch (err) {
+              alert("질문 처리 오류: " + err.message);
+            } finally {
+              askSendBtn.disabled = false;
+              askSendBtn.textContent = "질문";
+            }
+          };
+
+          exp.appendChild(askBox);
+        }
+
+        card.appendChild(exp);
+        list.appendChild(card);
+      });
+    }
+
+    function executeGradeAll(rKey, rec) {
+      rec.graded = true;
+      saveRoundRecord(rKey, rec, true);
+      render();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    document.getElementById("solveTabBtn").onclick = function() {
+      activeTab = "SOLVE";
+      singleIdx = 0;
+      render();
+    };
+
+    document.getElementById("reviewTabBtn").onclick = function() {
+      activeTab = "REVIEW";
+      singleMode = false;
+      singleIdx = 0;
+      render();
+    };
+
+    document.querySelectorAll("#reviewControls .chip[data-rev-filter]").forEach(function(btn) {
+      btn.onclick = function() {
+        reviewFilter = btn.getAttribute("data-rev-filter");
+        render();
+      };
+    });
+
+    document.querySelectorAll("#engSubModeBar .chip[data-eng-mode]").forEach(function(btn) {
+      btn.onclick = function() {
+        engSubMode = btn.getAttribute("data-eng-mode");
+        vocabShownCount = vocabPageSize;
+        render();
+      };
+    });
+
+    document.querySelectorAll("#vocabMasteryBar .chip[data-mastery]").forEach(function(btn) {
+      btn.onclick = function() {
+        vocabMasteryFilter = btn.getAttribute("data-mastery");
+        vocabShownCount = vocabPageSize;
+        render();
+      };
+    });
+
+    document.getElementById("roundSel").onchange = function(e) {
+      rIdx = Number(e.target.value) || 0;
+      resetViewFiltersForRoundChange();
+      render();
+    };
+
+    document.getElementById("singleModeBtn").onclick = function() {
+      singleMode = !singleMode;
+      singleIdx = 0;
+      render();
+    };
+
+    document.getElementById("prevQBtn").onclick = function() {
+      if (singleIdx > 0) {
+        singleIdx--;
+        render();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+    };
+
+    document.getElementById("nextQBtn").onclick = function() {
+      singleIdx++;
+      render();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    };
+
+    document.querySelectorAll("#subBar .chip").forEach(function(btn) {
+      btn.onclick = function() {
+        document.querySelectorAll("#subBar .chip").forEach(function(b) {
+          b.classList.remove("active");
+        });
+        btn.classList.add("active");
+        subFilter = btn.getAttribute("data-sub");
+        singleIdx = 0;
+        render();
+      };
+    });
+
+    document.getElementById("gradeBtn").onclick = function() {
+      const r = rounds[rIdx];
+      if (!r) return;
+      const rKey = String(r.round || rIdx);
+      const rec = getRec(rKey);
+      const qs = Array.isArray(r.questions) ? r.questions : [];
+
+      if (!singleMode && subFilter === "ALL" && qs.length > 0) {
+        const unanswered = qs.filter(function(q) {
+          return typeof rec.ans[q.id] !== "number";
+        });
+        if (unanswered.length > 0 && !pendingForceGrade) {
+          const nums = unanswered.map(function(q) { return q.id + "번"; }).join(", ");
+          document.getElementById("unansweredDesc").textContent =
+            "총 " + unanswered.length + "문항(" + nums + ")을 아직 선택하지 않았습니다. 모두 푼 뒤 채점하시겠어요?";
+          document.getElementById("unansweredModal").classList.add("open");
+          return;
+        }
+      }
+
+      pendingForceGrade = false;
+      executeGradeAll(rKey, rec);
+    };
+
+    document.getElementById("cancelGradeBtn").onclick = function() {
+      document.getElementById("unansweredModal").classList.remove("open");
+    };
+
+    document.getElementById("forceGradeBtn").onclick = function() {
+      document.getElementById("unansweredModal").classList.remove("open");
+      const r = rounds[rIdx];
+      if (!r) return;
+      pendingForceGrade = true;
+      executeGradeAll(String(r.round || rIdx), getRec(String(r.round || rIdx)));
+    };
+
+    document.getElementById("goUnansweredBtn").onclick = function() {
+      document.getElementById("unansweredModal").classList.remove("open");
+      const r = rounds[rIdx];
+      if (!r) return;
+      const rec = getRec(String(r.round || rIdx));
+      const qs = Array.isArray(r.questions) ? r.questions : [];
+      const firstUnanswered = qs.find(function(q) {
+        return typeof rec.ans[q.id] !== "number";
+      });
+      if (firstUnanswered) {
+        const targetEl = document.getElementById("q-card-" + (r.round || rIdx) + "-" + firstUnanswered.id);
+        if (targetEl) targetEl.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    };
+
+    document.getElementById("resetBtn").onclick = function() {
+      const r = rounds[rIdx];
+      if (!r) return;
+      if (!confirm("현재 회차의 답안, 선지 표시, 채점 결과, 질문 기록을 모두 초기화할까요?")) return;
+      const rKey = String(r.round || rIdx);
+      const emptyRec = normalizeRecord({});
+      singleIdx = 0;
+      saveRoundRecord(rKey, emptyRec, true);
+      render();
+    };
+
+    document.getElementById("syncBtn").onclick = function() {
+      location.reload();
+    };
+
+    document.getElementById("apiKeyBtn").onclick = function() {
+      document.getElementById("apiKeyInput").value = localStorage.getItem(ASK_KEY_STORAGE) || "";
+      document.getElementById("apiModal").classList.add("open");
+    };
+    document.getElementById("closeApiModalBtn").onclick = function() {
+      document.getElementById("apiModal").classList.remove("open");
+    };
+    document.getElementById("saveApiKeyBtn").onclick = function() {
+      const val = document.getElementById("apiKeyInput").value.trim();
+      if (val) localStorage.setItem(ASK_KEY_STORAGE, val);
+      else localStorage.removeItem(ASK_KEY_STORAGE);
+      document.getElementById("apiModal").classList.remove("open");
+      alert("저장되었습니다.");
+    };
+
+    const s = document.createElement("script");
+    s.src = API_URL + "?callback=onExamLoaded&_=" + Date.now();
+    s.onerror = function() {
+      showError(
+        "Apps Script 스크립트 호출에 실패했습니다.\n" +
+        "1) 배포 관리에서 '액세스 권한이 있는 사용자: 모든 사용자'로 되어 있는지 확인해 주세요.\n" +
+        "2) doGet 코드에 JSONP(callback) 처리가 들어가 있고 '새 버전'으로 배포했는지 확인해 주세요."
+      );
+    };
+    document.body.appendChild(s);
+
+    setTimeout(function() {
+      if (!loaded) {
+        showError(
+          "데이터 응답이 오지 않고 있습니다.\n" +
+          "새 탭에서 아래 주소를 열었을 때 onExamLoaded({...}); 형태로 시작하는지 먼저 확인해 주세요:\n" +
+          API_URL + "?callback=onExamLoaded"
+        );
+      }
+    }, 6000);
+  </script>
+</body>
+</html>
