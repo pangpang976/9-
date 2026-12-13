@@ -1,6 +1,375 @@
-let saveTimer = null;
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>국가직 9급 고용노동직 누적 모의고사</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --primary: #1e3a8a;
+      --primary-light: #eff6ff;
+      --border: #e2e8f0;
+      --text: #1e293b;
+      --muted: #64748b;
+      --ok: #15803d;
+      --ok-bg: #f0fdf4;
+      --bad: #b91c1c;
+      --bad-bg: #fef2f2;
+      --unsure: #b45309;
+      --unsure-bg: #fffbeb;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Noto Sans KR", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+      overflow-x: hidden;
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: var(--primary);
+      color: #fff;
+      padding: 12px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .wrap {
+      max-width: 840px;
+      margin: 14px auto 96px;
+      padding: 0 12px;
+    }
+    .bar {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    #subBar {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+      padding-bottom: 2px;
+    }
+    #subBar::-webkit-scrollbar { display: none; }
+    #subBar .chip {
+      flex: 0 0 auto;
+      padding: 6px 9px;
+      font-size: 0.82rem;
+      white-space: nowrap;
+    }
+    select, .chip, .btn {
+      border-radius: 8px;
+      border: 1px solid #cbd5e1;
+      background: #fff;
+      color: var(--text);
+      padding: 7px 11px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .chip.active, .btn.primary {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 15px;
+      margin-bottom: 12px;
+    }
+    .opt-wrap {
+      margin-top: 8px;
+      touch-action: pan-y;
+      user-select: none;
+    }
+    .opt {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      text-align: left;
+      padding: 10px 12px;
+      border: 1.5px solid #cbd5e1;
+      border-radius: 8px;
+      background: #fff;
+      color: var(--text);
+      font-size: 0.9rem;
+      cursor: pointer;
+      transition: transform 0.14s ease, background 0.15s ease, border-color 0.15s ease;
+    }
+    .opt.sel {
+      background: var(--primary-light);
+      border-color: var(--primary);
+      font-weight: 700;
+    }
+    .opt.mark-ruled-out:not(.sel) {
+      border-style: dashed;
+      border-color: #f87171;
+      background: #fffafa;
+    }
+    .opt.mark-unsure:not(.sel) {
+      border-style: dashed;
+      border-color: #f59e0b;
+      background: #fffdf5;
+    }
+    .graded .opt.ok {
+      background: var(--ok-bg);
+      border-color: var(--ok);
+      color: var(--ok);
+      font-weight: 700;
+    }
+    .graded .opt.bad {
+      background: var(--bad-bg);
+      border-color: var(--bad);
+      color: var(--bad);
+    }
+    .tag-pill {
+      flex: 0 0 auto;
+      font-size: 0.74rem;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+    }
+    .tag-ruled {
+      background: var(--bad-bg);
+      color: var(--bad);
+      border: 1px solid #fecaca;
+    }
+    .tag-unsure {
+      background: var(--unsure-bg);
+      color: var(--unsure);
+      border: 1px solid #fde68a;
+    }
+    .swipe-hint {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-top: 6px;
+    }
+    .exp {
+      display: none;
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px dashed #cbd5e1;
+      font-size: 0.89rem;
+    }
+    .graded .exp { display: block; }
+    .ask-box {
+      margin-top: 10px;
+      padding: 10px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+    }
+    .ask-row {
+      display: flex;
+      gap: 6px;
+      margin-top: 6px;
+    }
+    .ask-input {
+      flex: 1;
+      min-width: 0;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 0.88rem;
+      background: #fff;
+      color: var(--text);
+    }
+    .ask-reply {
+      margin-top: 8px;
+      padding: 9px 11px;
+      background: #fff;
+      border-left: 3px solid var(--primary);
+      border-radius: 6px;
+      font-size: 0.87rem;
+      white-space: pre-line;
+    }
+    .nav-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .nav-pos {
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: var(--muted);
+    }
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.5);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 50;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-card {
+      width: 100%;
+      max-width: 440px;
+      background: #fff;
+      border-radius: 12px;
+      padding: 18px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.2);
+    }
+    .err {
+      color: var(--bad);
+      border-color: #fca5a5;
+      background: var(--bad-bg);
+      white-space: pre-line;
+    }
+    .foot {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: #fff;
+      border-top: 1px solid var(--border);
+      padding: 10px 12px;
+      display: flex;
+      justify-content: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      z-index: 20;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <div id="titleText" style="font-weight:700;">국가직 9급 고용노동직 모의고사</div>
+      <div id="statusText" style="font-size:0.82rem; opacity:0.9;">Google Drive 연결 중...</div>
+    </div>
+    <div style="display:flex; gap:6px; align-items:center;">
+      <button class="btn" id="syncBtn" type="button" style="padding:5px 9px; font-size:0.78rem;">동기화</button>
+      <button class="btn" id="apiKeyBtn" type="button" style="padding:5px 9px; font-size:0.78rem;">질문 API 설정</button>
+    </div>
+  </header>
+
+  <div class="wrap">
+    <div class="bar">
+      <select id="roundSel"></select>
+      <button class="chip" id="singleModeBtn" type="button">한문제씩</button>
+      <button class="chip" id="wrongBtn" type="button">오답만 보기</button>
+      <button class="chip" id="markedOptBtn" type="button">선지표시 보기</button>
+    </div>
+
+    <div class="bar" id="subBar">
+      <button class="chip active" data-sub="ALL" type="button">전체</button>
+      <button class="chip" data-sub="국어" type="button">국어</button>
+      <button class="chip" data-sub="영어" type="button">영어</button>
+      <button class="chip" data-sub="노동법개론" type="button">노동법개론</button>
+      <button class="chip" data-sub="행정법총론" type="button">행정법총론</button>
+    </div>
+
+    <div id="scoreBox" class="card" style="display:none;"></div>
+    <div id="singleNav" class="nav-bar" style="display:none;">
+      <button class="btn" id="prevQBtn" type="button">◀ 이전 문제</button>
+      <span class="nav-pos" id="singlePosText">1 / 1</span>
+      <button class="btn" id="nextQBtn" type="button">다음 문제 ▶</button>
+    </div>
+    <div id="list"><div class="card">모의고사 데이터를 불러오는 중입니다...</div></div>
+  </div>
+
+  <div class="foot">
+    <button class="btn primary" id="gradeBtn" type="button">채점 및 해설</button>
+    <button class="btn" id="resetBtn" type="button">현재 회차 초기화</button>
+  </div>
+
+  <div class="modal-backdrop" id="unansweredModal">
+    <div class="modal-card">
+      <div style="font-weight:700; font-size:1rem; margin-bottom:8px;">아직 풀지 않은 문제가 있습니다</div>
+      <div id="unansweredDesc" style="font-size:0.9rem; color:var(--text); margin-bottom:14px;"></div>
+      <div style="display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap;">
+        <button class="btn" id="goUnansweredBtn" type="button">안 푼 문제로 이동</button>
+        <button class="btn" id="cancelGradeBtn" type="button">계속 풀기</button>
+        <button class="btn primary" id="forceGradeBtn" type="button">그래도 채점</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="apiModal">
+    <div class="modal-card">
+      <div style="font-weight:700; font-size:1rem; margin-bottom:6px;">해설 추가 질문 API 키 설정</div>
+      <div style="font-size:0.84rem; color:var(--muted); margin-bottom:10px;">
+        이 브라우저에만 저장됩니다. 비워두면 질문 텍스트 복사 방식으로 쓸 수 있습니다.
+      </div>
+      <input type="password" id="apiKeyInput" class="ask-input" style="width:100%; margin-bottom:12px;" placeholder="AIza... 형식의 Gemini API 키 입력" />
+      <div style="display:flex; gap:8px; justify-content:flex-end;">
+        <button class="btn" id="closeApiModalBtn" type="button">닫기</button>
+        <button class="btn primary" id="saveApiKeyBtn" type="button">저장</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API_URL = "https://script.google.com/macros/s/AKfycbw04UhEzysOFpkwGU5QzC-uskg6pyUZ3Gt7r5aodK8rSwYxX-CIfMae4FH-cBIm0SrXiQ/exec";
+    const STORE_KEY = "labor9_exam_v9";
+    const ASK_KEY_STORAGE = "labor9_ask_gemini_key";
+
+    let rounds = [];
+    let rIdx = 0;
+    let subFilter = "ALL";
+    let wrongOnly = false;
+    let markedOptOnly = false;
+    let singleMode = false;
+    let singleIdx = 0;
+    let loaded = false;
+    let records = {};
+    let pendingForceGrade = false;
+    let saveCbSeq = 0;
+    let saveTimer = null;
     let pendingSaveKey = null;
     let pendingSaveRec = null;
+
+    try {
+      records = JSON.parse(localStorage.getItem(STORE_KEY) || "{}");
+    } catch (e) {
+      records = {};
+    }
+
+    function normalizeRecord(recObj) {
+      const src = (recObj && typeof recObj === "object") ? recObj : {};
+      return {
+        ans: Object.assign({}, src.ans || {}),
+        optMarks: Object.assign({}, src.optMarks || {}),
+        graded: Boolean(src.graded),
+        singleGraded: Object.assign({}, src.singleGraded || {}),
+        qa: Object.assign({}, src.qa || {})
+      };
+    }
+
+    function mergeRoundRecord(fileRec, localRec) {
+      const f = normalizeRecord(fileRec);
+      const l = normalizeRecord(localRec);
+      const fCount = Object.keys(f.ans).length;
+      const lCount = Object.keys(l.ans).length;
+      const base = lCount > fCount ? Object.assign({}, f, l) : Object.assign({}, l, f);
+
+      base.ans = Object.assign({}, f.ans, l.ans);
+      base.optMarks = Object.assign({}, f.optMarks, l.optMarks);
+      base.singleGraded = Object.assign({}, f.singleGraded, l.singleGraded);
+      base.qa = Object.assign({}, f.qa, l.qa);
+      base.graded = Boolean(f.graded || l.graded);
+      return base;
+    }
 
     function flushRoundRecordToServer(rKey, cleanRec) {
       const statusEl = document.getElementById("statusText");
@@ -95,3 +464,153 @@ let saveTimer = null;
         }
       }, 250);
     }
+
+    function getRec(rKey) {
+      if (!records[rKey]) {
+        records[rKey] = normalizeRecord({});
+      }
+      return records[rKey];
+    }
+
+    function isQuestionRevealed(rec, qId) {
+      return Boolean(rec.graded || (rec.singleGraded && rec.singleGraded[qId]));
+    }
+
+    function hasMarkedOption(rec, qId) {
+      const qMarks = rec.optMarks && rec.optMarks[qId];
+      if (!qMarks) return false;
+      return Object.keys(qMarks).some(function(k) {
+        return qMarks[k] === "ruled" || qMarks[k] === "unsure";
+      });
+    }
+
+    function isDuplicatePassage(stem, passage) {
+      const s = String(stem || "").replace(/\s+/g, " ").trim();
+      const p = String(passage || "").replace(/\s+/g, " ").trim();
+      if (!p) return true;
+      if (!s) return false;
+      return p === s || s.indexOf(p) !== -1;
+    }
+
+    function showError(msg) {
+      document.getElementById("statusText").textContent = "연동 오류";
+      document.getElementById("list").innerHTML = '<div class="card err">' + msg + "</div>";
+    }
+
+    function resetViewFiltersForRoundChange() {
+      wrongOnly = false;
+      markedOptOnly = false;
+      singleIdx = 0;
+      document.getElementById("wrongBtn").classList.remove("active");
+      document.getElementById("markedOptBtn").classList.remove("active");
+    }
+
+    window.onExamLoaded = function(data) {
+      loaded = true;
+      if (!data || data.error) {
+        showError("데이터 오류: " + ((data && data.error) || "응답이 비어 있습니다."));
+        return;
+      }
+      rounds = Array.isArray(data.rounds) ? data.rounds : [];
+      rounds.forEach(function(r, idx) {
+        const key = String(r.round || idx);
+        records[key] = mergeRoundRecord(r.userRecord, records[key]);
+      });
+      try {
+        localStorage.setItem(STORE_KEY, JSON.stringify(records));
+      } catch (e) {}
+
+      if (rounds.length === 0) {
+        showError("구글 드라이브 '9급_고용노동직_모의고사' 폴더 안에 .json 파일이 없습니다.");
+        return;
+      }
+
+      document.getElementById("statusText").textContent = "연동 완료 · 총 " + rounds.length + "회차";
+      const sel = document.getElementById("roundSel");
+      sel.innerHTML = "";
+      rounds.forEach(function(r, i) {
+        const op = document.createElement("option");
+        op.value = String(i);
+        op.textContent = (r.round || ((i + 1) + "회차")) + (r.date ? " (" + r.date + ")" : "");
+        sel.appendChild(op);
+      });
+      rIdx = 0;
+      sel.value = "0";
+      resetViewFiltersForRoundChange();
+      render();
+    };
+
+    function buildQuestionPrompt(roundObj, q, userAnsIdx, questionText) {
+      const opts = Array.isArray(q.options) ? q.options.join("\n") : "";
+      const exps = Array.isArray(q.explanations) ? q.explanations.join("\n") : "";
+      const pickedText = (typeof userAnsIdx === "number" && q.options && q.options[userAnsIdx])
+        ? q.options[userAnsIdx]
+        : "미선택";
+      const ansText = (q.options && typeof q.answer === "number" && q.options[q.answer])
+        ? q.options[q.answer]
+        : (Number(q.answer || 0) + 1) + "번";
+
+      return [
+        "국가직 9급 고용노동직 모의고사 문항 추가 질문입니다.",
+        "회차: " + (roundObj.round || ""),
+        "과목: " + (q.subject || ""),
+        "문항: 문 " + q.id + ". " + (q.stem || ""),
+        !isDuplicatePassage(q.stem, q.passage) ? "지문:\n" + q.passage : "",
+        "선택지:\n" + opts,
+        "내가 고른 답: " + pickedText,
+        "정답: " + ansText,
+        "기존 해설:\n" + exps,
+        q.concept ? "핵심 개념: " + q.concept : "",
+        "\n추가 질문: " + questionText
+      ].filter(Boolean).join("\n");
+    }
+
+    async function askGeminiAboutQuestion(apiKey, promptText) {
+      const models = ["gemini-3.5-flash-lite", "gemini-3.8-flash"];
+      let lastErr = null;
+      for (let i = 0; i < models.length; i++) {
+        const model = models[i];
+        const url = "https://generativelanguage.googleapis.com/v1beta/models/" +
+          encodeURIComponent(model) + ":generateContent?key=" + encodeURIComponent(apiKey);
+        const resp = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ contents: [{ parts: [{ text: promptText }] }] })
+        });
+        const data = await resp.json().catch(function() { return {}; });
+        if (resp.ok) {
+          const text =
+            data && data.candidates && data.candidates[0] && data.candidates[0].content &&
+            data.candidates[0].content.parts && data.candidates[0].content.parts[0] &&
+            data.candidates[0].content.parts[0].text;
+          if (text) return text.trim();
+          throw new Error("답변 내용이 비어 있습니다.");
+        }
+        lastErr = new Error((data && data.error && data.error.message) || ("HTTP " + resp.status));
+        if (resp.status !== 503 && resp.status !== 429) throw lastErr;
+      }
+      throw lastErr || new Error("질문 답변에 실패했습니다.");
+    }
+
+    function attachSwipeMarkHandlers(btn, rKey, rec, qId, oIdx) {
+      let startX = 0;
+      let startY = 0;
+      let swiped = false;
+
+      function applySwipeResult(dx) {
+        if (Math.abs(dx) < 42) return false;
+        swiped = true;
+        if (!rec.optMarks[qId]) rec.optMarks[qId] = {};
+        const nextMark = dx > 0 ? "ruled" : "unsure";
+        if (rec.optMarks[qId][oIdx] === nextMark) {
+          delete rec.optMarks[qId][oIdx];
+        } else {
+          rec.optMarks[qId][oIdx] = nextMark;
+        }
+        saveRoundRecord(rKey, rec);
+        render();
+        return true;
+      }
+
+      btn.addEventListener("touchstart", function(e) {
+        if (!e.touches || !e.touches
