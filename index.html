@@ -122,6 +122,62 @@
       padding: 15px;
       margin-bottom: 12px;
     }
+    .vocab-card {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+      margin-bottom: 10px;
+      cursor: pointer;
+      user-select: none;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .vocab-card:hover {
+      border-color: #93c5fd;
+    }
+    .vocab-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .vocab-word {
+      font-size: 1.05rem;
+      font-weight: 800;
+      color: var(--text);
+    }
+    .vocab-tap-hint {
+      font-size: 0.76rem;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .vocab-meaning-wrap {
+      margin-top: 6px;
+      padding: 9px 11px;
+      border-radius: 8px;
+      background: #f8fafc;
+      font-size: 0.9rem;
+      color: var(--text);
+      white-space: pre-line;
+      transition: filter 0.15s ease, opacity 0.15s ease;
+    }
+    .vocab-meaning-wrap.masked {
+      background: #e2e8f0;
+      color: transparent;
+      user-select: none;
+      position: relative;
+    }
+    .vocab-meaning-wrap.masked::after {
+      content: "터치해서 뜻 보기";
+      position: absolute;
+      left: 11px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: #475569;
+      font-size: 0.82rem;
+      font-weight: 700;
+    }
     .drill-card {
       background: #fff;
       border: 1.5px solid #bfdbfe;
@@ -350,6 +406,10 @@
         <button class="chip" data-rev-filter="WRONG" type="button">오답 문항 모아보기</button>
         <button class="chip" data-rev-filter="CONCEPT_Q" type="button">08:00 개념 질문</button>
       </div>
+      <div class="bar" id="engSubModeBar" style="display:none;">
+        <button class="chip active" data-eng-mode="VOCAB" type="button">단어장(뜻 가림)</button>
+        <button class="chip" data-eng-mode="LEXIS" type="button">어휘·문항 복습</button>
+      </div>
     </div>
 
     <div class="bar" id="subBar">
@@ -402,14 +462,15 @@
 
   <script>
     const API_URL = "https://script.google.com/macros/s/AKfycbxIcP-d6FGxhhBpG1Q5X74wuT54u7QYMGq_ariy_sOeKkoGF3E6CDjarF_459SlP5veaA/exec";
-    const STORE_KEY = "labor9_exam_v18";
+    const STORE_KEY = "labor9_exam_v19";
     const ASK_KEY_STORAGE = "labor9_ask_gemini_key";
-    const DRILL_STATE_KEY = "labor9_morning_drill_v3";
+    const DRILL_STATE_KEY = "labor9_morning_drill_v4";
 
     let rounds = [];
     let rIdx = 0;
     let activeTab = "SOLVE";
     let reviewFilter = "MARKED_OPT"; // "MARKED_OPT" | "WRONG" | "CONCEPT_Q"
+    let engSubMode = "VOCAB"; // "VOCAB" | "LEXIS"
     let subFilter = "ALL";
     let singleMode = false;
     let singleIdx = 0;
@@ -421,6 +482,7 @@
     let pendingSaveKey = null;
     let pendingSaveRec = null;
     let drillAnswers = {};
+    let revealedVocabMap = {};
 
     try {
       records = JSON.parse(localStorage.getItem(STORE_KEY) || "{}");
@@ -616,6 +678,114 @@
       return /(어법|문법|밑줄|틀린|고쳐|시제|수일치|분사|관계사|접속사|가정법|도치|병렬)/i.test(combined);
     }
 
+    function collectEnglishWordsFromRounds() {
+      const stopWords = new Set([
+        "the", "and", "for", "that", "with", "this", "from", "have", "has", "had",
+        "are", "was", "were", "been", "being", "will", "would", "could", "should",
+        "may", "might", "can", "must", "shall", "not", "but", "or", "as", "at",
+        "by", "in", "on", "of", "to", "a", "an", "is", "it", "its", "they", "them",
+        "their", "we", "our", "you", "your", "he", "she", "his", "her", "which",
+        "who", "whom", "whose", "what", "when", "where", "why", "how", "all", "each",
+        "every", "some", "any", "no", "more", "most", "such", "than", "then", "into",
+        "over", "under", "between", "through", "during", "before", "after", "above",
+        "below", "out", "off", "up", "down", "so", "if", "also", "very", "just"
+      ]);
+
+      const map = new Map();
+
+      rounds.forEach(function(r, idx) {
+        const rKey = String(r.round || idx);
+        const qs = Array.isArray(r.questions) ? r.questions : [];
+        qs.forEach(function(q) {
+          if (String(q.subject || "").indexOf("영어") === -1) return;
+
+          if (Array.isArray(q.vocabList)) {
+            q.vocabList.forEach(function(v) {
+              if (!v || !v.word) return;
+              const w = String(v.word).trim();
+              const key = w.toLowerCase();
+              if (!map.has(key)) {
+                map.set(key, {
+                  id: rKey + ":" + q.id + ":" + key,
+                  word: w,
+                  meaning: String(v.meaning || (Array.isArray(q.explanations) ? q.explanations.join("\n") : "해설에서 뜻을 확인하세요.")),
+                  roundLabel: rKey + " · 문 " + q.id
+                });
+              }
+            });
+          }
+
+          const rawText = [
+            q.stem || "",
+            q.passage || "",
+            Array.isArray(q.options) ? q.options.join(" ") : ""
+          ].join(" ");
+
+          const matches = rawText.match(/[A-Za-z][A-Za-z'-]{2,}/g) || [];
+          const expHint = Array.isArray(q.explanations) && q.explanations.length > 0
+            ? q.explanations.join(" / ")
+            : (q.concept || "문항 해설을 참고하세요.");
+
+          matches.forEach(function(token) {
+            const clean = token.replace(/^['-]+|['-]+$/g, "");
+            const lower = clean.toLowerCase();
+            if (lower.length < 3 || stopWords.has(lower)) return;
+            if (!map.has(lower)) {
+              map.set(lower, {
+                id: rKey + ":" + q.id + ":" + lower,
+                word: clean,
+                meaning: "문항 해설 참고: " + expHint,
+                roundLabel: rKey + " · 문 " + q.id
+              });
+            }
+          });
+        });
+      });
+
+      return Array.from(map.values());
+    }
+
+    function renderEnglishVocabCards(container) {
+      const words = collectEnglishWordsFromRounds();
+      if (words.length === 0) {
+        container.innerHTML = '<div class="card">표시할 영어 단어가 없습니다.</div>';
+        return;
+      }
+
+      words.forEach(function(item) {
+        const isShown = Boolean(revealedVocabMap[item.id]);
+        const card = document.createElement("div");
+        card.className = "vocab-card";
+
+        const top = document.createElement("div");
+        top.className = "vocab-top";
+
+        const wordEl = document.createElement("span");
+        wordEl.className = "vocab-word";
+        wordEl.textContent = item.word;
+
+        const metaEl = document.createElement("span");
+        metaEl.className = "vocab-tap-hint";
+        metaEl.textContent = item.roundLabel + (isShown ? " · 뜻 보임" : " · 뜻 가림");
+
+        top.appendChild(wordEl);
+        top.appendChild(metaEl);
+        card.appendChild(top);
+
+        const meaningEl = document.createElement("div");
+        meaningEl.className = isShown ? "vocab-meaning-wrap" : "vocab-meaning-wrap masked";
+        meaningEl.textContent = item.meaning;
+        card.appendChild(meaningEl);
+
+        card.onclick = function() {
+          revealedVocabMap[item.id] = !revealedVocabMap[item.id];
+          render();
+        };
+
+        container.appendChild(card);
+      });
+    }
+
     function buildConceptPromptForItem(item) {
       const q = item.q;
       const subj = q.subject || "과목";
@@ -645,7 +815,7 @@
           };
         }
         return {
-          tag: "영어 · 단어/표현",
+          tag: "영어 · 단어/어휘",
           question: focusOptText
             ? "「" + focusOptText + "」의 뜻과 쓰임은?"
             : "문 「" + q.id + ". " + (q.stem || "") + "」의 핵심 단어 뜻과 쓰임은?"
@@ -998,15 +1168,22 @@
 
     function render() {
       const isSolve = activeTab === "SOLVE";
+      const showEngSubBar = !isSolve && subFilter === "영어";
+
       document.getElementById("solveTabBtn").classList.toggle("active", isSolve);
       document.getElementById("reviewTabBtn").classList.toggle("active", !isSolve);
       document.getElementById("solveControls").style.display = isSolve ? "block" : "none";
       document.getElementById("reviewControls").style.display = isSolve ? "none" : "block";
+      document.getElementById("engSubModeBar").style.display = showEngSubBar ? "flex" : "none";
       document.getElementById("solveFooter").style.display = isSolve ? "flex" : "none";
       document.getElementById("singleModeBtn").classList.toggle("active", singleMode);
 
       document.querySelectorAll("#reviewControls .chip[data-rev-filter]").forEach(function(btn) {
         btn.classList.toggle("active", btn.getAttribute("data-rev-filter") === reviewFilter);
+      });
+
+      document.querySelectorAll("#engSubModeBar .chip[data-eng-mode]").forEach(function(btn) {
+        btn.classList.toggle("active", btn.getAttribute("data-eng-mode") === engSubMode);
       });
 
       const currentRound = rounds[rIdx];
@@ -1037,6 +1214,12 @@
       const singleNav = document.getElementById("singleNav");
       const list = document.getElementById("list");
       list.innerHTML = "";
+
+      if (!isSolve && showEngSubBar && engSubMode === "VOCAB") {
+        singleNav.style.display = "none";
+        renderEnglishVocabCards(list);
+        return;
+      }
 
       if (!isSolve && reviewFilter === "CONCEPT_Q") {
         singleNav.style.display = "none";
@@ -1307,6 +1490,13 @@
     document.querySelectorAll("#reviewControls .chip[data-rev-filter]").forEach(function(btn) {
       btn.onclick = function() {
         reviewFilter = btn.getAttribute("data-rev-filter");
+        render();
+      };
+    });
+
+    document.querySelectorAll("#engSubModeBar .chip[data-eng-mode]").forEach(function(btn) {
+      btn.onclick = function() {
+        engSubMode = btn.getAttribute("data-eng-mode");
         render();
       };
     });
