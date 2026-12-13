@@ -38,7 +38,28 @@
       justify-content: space-between;
       align-items: center;
       gap: 8px;
-      flex-wrap: wrap;
+    }
+    .header-info {
+      min-width: 0;
+    }
+    #titleText {
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    #statusText {
+      font-size: 0.78rem;
+      opacity: 0.65;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .header-actions {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      flex-shrink: 0;
     }
     .wrap {
       max-width: 840px;
@@ -48,33 +69,26 @@
     .bar {
       display: flex;
       gap: 6px;
-      flex-wrap: wrap;
-      align-items: center;
-      margin-bottom: 10px;
-    }
-    #subBar {
       flex-wrap: nowrap;
       overflow-x: auto;
       -webkit-overflow-scrolling: touch;
       scrollbar-width: none;
+      align-items: center;
+      margin-bottom: 10px;
       padding-bottom: 2px;
     }
-    #subBar::-webkit-scrollbar { display: none; }
-    #subBar .chip {
-      flex: 0 0 auto;
-      padding: 6px 9px;
-      font-size: 0.82rem;
-      white-space: nowrap;
-    }
+    .bar::-webkit-scrollbar { display: none; }
     select, .chip, .btn {
+      flex: 0 0 auto;
       border-radius: 8px;
       border: 1px solid #cbd5e1;
       background: #fff;
       color: var(--text);
-      padding: 7px 11px;
-      font-size: 0.88rem;
+      padding: 7px 10px;
+      font-size: 0.85rem;
       font-weight: 600;
       cursor: pointer;
+      white-space: nowrap;
     }
     .chip.active, .btn.primary {
       background: var(--primary);
@@ -193,6 +207,7 @@
       font-size: 0.88rem;
       font-weight: 700;
       color: var(--muted);
+      white-space: nowrap;
     }
     .modal-backdrop {
       position: fixed;
@@ -230,18 +245,18 @@
       display: flex;
       justify-content: center;
       gap: 8px;
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
       z-index: 20;
     }
   </style>
 </head>
 <body>
   <header>
-    <div>
-      <div id="titleText" style="font-weight:700;">국가직 9급 고용노동직 모의고사</div>
-      <div id="statusText" style="font-size:0.82rem; opacity:0.9;">Google Drive 연결 중...</div>
+    <div class="header-info">
+      <div id="titleText">국가직 9급 고용노동직 모의고사</div>
+      <div id="statusText">Google Drive 연결 중...</div>
     </div>
-    <div style="display:flex; gap:6px; align-items:center;">
+    <div class="header-actions">
       <button class="btn" id="syncBtn" type="button" style="padding:5px 9px; font-size:0.78rem;">동기화</button>
       <button class="btn" id="apiKeyBtn" type="button" style="padding:5px 9px; font-size:0.78rem;">질문 API 설정</button>
     </div>
@@ -252,7 +267,7 @@
       <select id="roundSel"></select>
       <button class="chip" id="singleModeBtn" type="button">한문제씩</button>
       <button class="chip" id="wrongBtn" type="button">오답만 보기</button>
-      <button class="chip" id="markedOptBtn" type="button">선지표시 보기</button>
+      <button class="chip" id="markedOptBtn" type="button">표시 선지만 보기</button>
     </div>
 
     <div class="bar" id="subBar">
@@ -304,8 +319,8 @@
   </div>
 
   <script>
-    const API_URL = "https://script.google.com/macros/s/AKfycbxIcP-d6FGxhhBpG1Q5X74wuT54u7QYMGq_ariy_sOeKkoGF3E6CDjarF_459SlP5veaA/exec";
-    const STORE_KEY = "labor9_exam_v11";
+    const API_URL = "https://script.google.com/macros/s/AKfycbxlcP-d6FGxhhBpG1QSX74wuT54u7QYMGq_sDeKkoGF3EoCDjarF_459SlP/exec";
+    const STORE_KEY = "labor9_exam_v13";
     const ASK_KEY_STORAGE = "labor9_ask_gemini_key";
 
     let rounds = [];
@@ -460,12 +475,16 @@
       return Boolean(rec.graded || (rec.singleGraded && rec.singleGraded[qId]));
     }
 
-    function hasMarkedOption(rec, qId) {
+    function getMarkedOptionIndices(rec, qId) {
       const qMarks = rec.optMarks && rec.optMarks[qId];
-      if (!qMarks) return false;
-      return Object.keys(qMarks).some(function(k) {
-        return qMarks[k] === "ruled" || qMarks[k] === "unsure";
-      });
+      if (!qMarks) return [];
+      return Object.keys(qMarks)
+        .filter(function(k) { return qMarks[k] === "ruled" || qMarks[k] === "unsure"; })
+        .map(function(k) { return Number(k); });
+    }
+
+    function hasMarkedOption(rec, qId) {
+      return getMarkedOptionIndices(rec, qId).length > 0;
     }
 
     function isDuplicatePassage(stem, passage) {
@@ -580,6 +599,43 @@
       throw lastErr || new Error("질문 답변에 실패했습니다.");
     }
 
+    function setOptionMark(rKey, rec, qId, oIdx, targetMark) {
+      if (!rec.optMarks[qId]) rec.optMarks[qId] = {};
+      if (targetMark) {
+        rec.optMarks[qId][oIdx] = targetMark;
+      } else {
+        delete rec.optMarks[qId][oIdx];
+      }
+    }
+
+    function handleSequentialOptionClick(rKey, rec, qId, oIdx) {
+      if (isQuestionRevealed(rec, qId)) return;
+
+      if (!rec.optMarks[qId]) rec.optMarks[qId] = {};
+      const currentMark = rec.optMarks[qId][oIdx] || "";
+      const isSelectedAns = rec.ans[qId] === oIdx;
+
+      if (currentMark === "unsure") {
+        // 3번째 클릭: 아리송 -> 완전 제외
+        setOptionMark(rKey, rec, qId, oIdx, "ruled");
+      } else if (currentMark === "ruled") {
+        // 4번째 클릭: 완전 제외 -> 해제
+        setOptionMark(rKey, rec, qId, oIdx, "");
+      } else if (isSelectedAns) {
+        // 2번째 클릭: 답 선택 상태 -> 아리송
+        delete rec.ans[qId];
+        setOptionMark(rKey, rec, qId, oIdx, "unsure");
+      } else {
+        // 1번째 클릭: 답 선택
+        delete rec.optMarks[qId][oIdx];
+        rec.ans[qId] = oIdx;
+        if (singleMode) rec.singleGraded[qId] = true;
+      }
+
+      saveRoundRecord(rKey, rec);
+      render();
+    }
+
     function attachSwipeMarkHandlers(btn, rKey, rec, qId, oIdx) {
       let startX = 0;
       let startY = 0;
@@ -588,8 +644,8 @@
       function applySwipeResult(dx) {
         if (Math.abs(dx) < 42) return false;
         swiped = true;
-        if (!rec.optMarks[qId]) rec.optMarks[qId] = {};
         const nextMark = dx > 0 ? "ruled" : "unsure";
+        if (!rec.optMarks[qId]) rec.optMarks[qId] = {};
         if (rec.optMarks[qId][oIdx] === nextMark) {
           delete rec.optMarks[qId][oIdx];
         } else {
@@ -631,11 +687,7 @@
           swiped = false;
           return;
         }
-        if (isQuestionRevealed(rec, qId)) return;
-        rec.ans[qId] = oIdx;
-        if (singleMode) rec.singleGraded[qId] = true;
-        saveRoundRecord(rKey, rec);
-        render();
+        handleSequentialOptionClick(rKey, rec, qId, oIdx);
       };
     }
 
@@ -675,7 +727,7 @@
 
       if (filtered.length === 0) {
         singleNav.style.display = "none";
-        list.innerHTML = '<div class="card">표시할 문제가 없습니다.</div>';
+        list.innerHTML = '<div class="card">표시할 항목이 없습니다.</div>';
         return;
       }
 
@@ -716,8 +768,16 @@
         }
 
         const qMarks = (rec.optMarks && rec.optMarks[q.id]) || {};
+        const allOptions = Array.isArray(q.options) ? q.options : [];
+        const visibleOptions = markedOptOnly
+          ? allOptions.map(function(optText, idx) { return { optText: optText, oIdx: idx }; })
+              .filter(function(item) { return qMarks[item.oIdx] === "ruled" || qMarks[item.oIdx] === "unsure"; })
+          : allOptions.map(function(optText, idx) { return { optText: optText, oIdx: idx }; });
 
-        (Array.isArray(q.options) ? q.options : []).forEach(function(optText, oIdx) {
+        visibleOptions.forEach(function(item) {
+          const optText = item.optText;
+          const oIdx = item.oIdx;
+
           const wrap = document.createElement("div");
           wrap.className = "opt-wrap";
 
