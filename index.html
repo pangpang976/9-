@@ -378,23 +378,26 @@
       if (statusEl) statusEl.textContent = rKey + " 기록 저장 중...";
 
       try {
-        fetch(API_URL, {
-          method: "POST",
-          mode: "no-cors",
-          keepalive: true,
-          headers: { "Content-Type": "text/plain;charset=utf-8" },
-          body: JSON.stringify({
-            action: "saveRoundRecord",
-            round: rKey,
-            userRecord: cleanRec
-          })
-        }).then(function() {
+fetch(API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({
+          action: "saveRoundRecord",
+          round: rKey,
+          userRecord: cleanRec
+        })
+      })
+        .then(function(res) { return res.json(); })
+        .then(function(out) {
           if (statusEl && loaded) {
-            statusEl.textContent = "연동 완료 · 총 " + rounds.length + "회차 (저장됨)";
+            statusEl.textContent = out && out.ok
+              ? ("연동 완료 · 총 " + rounds.length + "회차 (서버 저장됨)")
+              : ("저장 응답 이상: " + JSON.stringify(out));
           }
-        }).catch(function() {
+        })
+        .catch(function(err) {
           if (statusEl && loaded) {
-            statusEl.textContent = "연동 완료 · 총 " + rounds.length + "회차 (로컬 저장됨)";
+            statusEl.textContent = "서버 저장 실패: " + err.message;
           }
         });
       } catch (e) {}
