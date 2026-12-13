@@ -368,7 +368,7 @@
       return base;
     }
 
-    function saveRoundRecord(rKey, roundRec) {
+   function saveRoundRecord(rKey, roundRec) {
       const cleanRec = normalizeRecord(roundRec);
       records[rKey] = cleanRec;
       try {
@@ -385,19 +385,26 @@
         graded: cleanRec.graded
       };
 
-      const cbName = "onRecordSaved_" + (++saveCbSeq) + "_" + Date.now();
-      const scriptEl = document.createElement("script");
-      let finished = false;
-
-      const timer = setTimeout(function() {
-        if (finished) return;
-        finished = true;
-        cleanup();
+      fetch(API_URL, {
+        method: "POST",
+        mode: "no-cors",
+        keepalive: true,
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({
+          action: "saveRoundRecord",
+          round: rKey,
+          userRecord: compactPayload
+        })
+      }).then(function() {
         if (statusEl && loaded) {
-          statusEl.textContent = "연동 완료 · 총 " + rounds.length + "회차 (저장 시간 초과)";
+          statusEl.textContent = "연동 완료 · 총 " + rounds.length + "회차 (저장 요청 완료)";
         }
-      }, 8000);
-
+      }).catch(function(err) {
+        if (statusEl && loaded) {
+          statusEl.textContent = "로컬 저장됨 (" + ((err && err.message) || "네트워크 확인 필요") + ")";
+        }
+      });
+    }
       function cleanup() {
         clearTimeout(timer);
         try { delete window[cbName]; } catch (e) { window[cbName] = undefined; }
