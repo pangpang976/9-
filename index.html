@@ -184,14 +184,6 @@
       font-weight: 800;
       color: var(--text);
     }
-    .exam-tag {
-      font-size: 0.72rem;
-      font-weight: 700;
-      color: var(--primary);
-      background: var(--primary-light);
-      padding: 2px 7px;
-      border-radius: 999px;
-    }
     .custom-tag {
       font-size: 0.72rem;
       font-weight: 700;
@@ -408,7 +400,12 @@
       justify-content: space-between;
       align-items: center;
       gap: 8px;
-      margin-bottom: 10px;
+      margin-top: 10px;
+      margin-bottom: 12px;
+    }
+    .nav-bar .btn {
+      padding: 10px 14px;
+      font-size: 0.9rem;
     }
     .nav-pos {
       font-size: 0.88rem;
@@ -509,12 +506,12 @@
     </div>
 
     <div id="scoreBox" class="card" style="display:none;"></div>
-    <div id="singleNav" class="nav-bar" style="display:none;">
+    <div id="list"><div class="card">모의고사 데이터를 불러오는 중입니다...</div></div>
+    <div id="singleNavBottom" class="nav-bar" style="display:none;">
       <button class="btn" id="prevQBtn" type="button">◀ 이전 문제</button>
       <span class="nav-pos" id="singlePosText">1 / 1</span>
-      <button class="btn" id="nextQBtn" type="button">다음 문제 ▶</button>
+      <button class="btn primary" id="nextQBtn" type="button">다음 문제 ▶</button>
     </div>
-    <div id="list"><div class="card">모의고사 데이터를 불러오는 중입니다...</div></div>
   </div>
 
   <div class="foot" id="solveFooter">
@@ -550,11 +547,12 @@
 
   <script>
     const API_URL = "https://script.google.com/macros/s/AKfycbwctxyyvWugbXSJFbDsR1n2nrJ2qb6uBz8KGxk40EcvZUFqvsev-aCLfemmEy6yRFRRWA/exec";
-    const STORE_KEY = "labor9_exam_v22";
+    const STORE_KEY = "labor9_exam_v24";
     const ASK_KEY_STORAGE = "labor9_ask_gemini_key";
-    const DRILL_STATE_KEY = "labor9_morning_drill_v7";
-    const VOCAB_MASTERY_KEY = "labor9_vocab_mastery_v2";
-    const CUSTOM_MEANINGS_KEY = "labor9_custom_vocab_meanings_v1";
+    const DRILL_STATE_KEY = "labor9_morning_drill_v9";
+    const VOCAB_MASTERY_KEY = "labor9_vocab_mastery_v4";
+    const CUSTOM_MEANINGS_KEY = "labor9_custom_vocab_meanings_v3";
+    const WEB_DICT_CACHE_KEY = "labor9_web_dict_cache_v1";
 
     let rounds = [];
     let vocabList = [];
@@ -565,6 +563,8 @@
     let editingVocabMap = {};
     let vocabMastery = {}; // { [lowerWord]: "KNOWN" | "UNKNOWN" }
     let customMeanings = {}; // { [lowerWord]: "직접 입력/수정한 뜻" }
+    let webDictCache = {}; // { [lowerWord]: "웹 사전 조회 뜻" }
+    let fetchingWebWords = new Set();
 
     let rIdx = 0;
     let activeTab = "SOLVE";
@@ -582,46 +582,26 @@
     let pendingSaveRec = null;
     let drillAnswers = {};
 
-    try {
-      records = JSON.parse(localStorage.getItem(STORE_KEY) || "{}");
-    } catch (e) {
-      records = {};
-    }
-
-    try {
-      drillAnswers = JSON.parse(localStorage.getItem(DRILL_STATE_KEY) || "{}");
-    } catch (e) {
-      drillAnswers = {};
-    }
-
-    try {
-      vocabMastery = JSON.parse(localStorage.getItem(VOCAB_MASTERY_KEY) || "{}");
-    } catch (e) {
-      vocabMastery = {};
-    }
-
-    try {
-      customMeanings = JSON.parse(localStorage.getItem(CUSTOM_MEANINGS_KEY) || "{}");
-    } catch (e) {
-      customMeanings = {};
-    }
+    try { records = JSON.parse(localStorage.getItem(STORE_KEY) || "{}"); } catch (e) { records = {}; }
+    try { drillAnswers = JSON.parse(localStorage.getItem(DRILL_STATE_KEY) || "{}"); } catch (e) { drillAnswers = {}; }
+    try { vocabMastery = JSON.parse(localStorage.getItem(VOCAB_MASTERY_KEY) || "{}"); } catch (e) { vocabMastery = {}; }
+    try { customMeanings = JSON.parse(localStorage.getItem(CUSTOM_MEANINGS_KEY) || "{}"); } catch (e) { customMeanings = {}; }
+    try { webDictCache = JSON.parse(localStorage.getItem(WEB_DICT_CACHE_KEY) || "{}"); } catch (e) { webDictCache = {}; }
 
     function saveVocabMastery() {
-      try {
-        localStorage.setItem(VOCAB_MASTERY_KEY, JSON.stringify(vocabMastery));
-      } catch (e) {}
+      try { localStorage.setItem(VOCAB_MASTERY_KEY, JSON.stringify(vocabMastery)); } catch (e) {}
     }
 
     function saveCustomMeanings() {
-      try {
-        localStorage.setItem(CUSTOM_MEANINGS_KEY, JSON.stringify(customMeanings));
-      } catch (e) {}
+      try { localStorage.setItem(CUSTOM_MEANINGS_KEY, JSON.stringify(customMeanings)); } catch (e) {}
+    }
+
+    function saveWebDictCache() {
+      try { localStorage.setItem(WEB_DICT_CACHE_KEY, JSON.stringify(webDictCache)); } catch (e) {}
     }
 
     function saveDrillAnswers() {
-      try {
-        localStorage.setItem(DRILL_STATE_KEY, JSON.stringify(drillAnswers));
-      } catch (e) {}
+      try { localStorage.setItem(DRILL_STATE_KEY, JSON.stringify(drillAnswers)); } catch (e) {}
     }
 
     function normalizeRecord(recObj) {
@@ -635,23 +615,34 @@
       };
     }
 
+    function hasAnyRecordData(rec) {
+      const r = normalizeRecord(rec);
+      return (
+        Object.keys(r.ans).length > 0 ||
+        Object.keys(r.optMarks).length > 0 ||
+        Object.keys(r.singleGraded).length > 0 ||
+        r.graded
+      );
+    }
+
     function mergeRoundRecord(fileRec, localRec) {
       const f = normalizeRecord(fileRec);
       const l = normalizeRecord(localRec);
-      const fCount = Object.keys(f.ans).length;
-      const lCount = Object.keys(l.ans).length;
-      const base = lCount > fCount ? Object.assign({}, f, l) : Object.assign({}, l, f);
-      base.ans = Object.assign({}, f.ans, l.ans);
-      base.optMarks = Object.assign({}, f.optMarks, l.optMarks);
-      base.singleGraded = Object.assign({}, f.singleGraded, l.singleGraded);
-      base.qa = Object.assign({}, f.qa, l.qa);
-      base.graded = Boolean(f.graded || l.graded);
-      return base;
+      if (hasAnyRecordData(f)) {
+        return {
+          ans: Object.assign({}, f.ans),
+          optMarks: Object.assign({}, f.optMarks),
+          singleGraded: Object.assign({}, f.singleGraded),
+          graded: Boolean(f.graded),
+          qa: Object.assign({}, l.qa, f.qa)
+        };
+      }
+      return l;
     }
 
     function flushRoundRecordToServer(rKey, cleanRec) {
       const statusEl = document.getElementById("statusText");
-      if (statusEl) statusEl.textContent = rKey + " 기록 동기화 중...";
+      if (statusEl) statusEl.textContent = rKey + " 서버 저장 중...";
 
       const compactPayload = {
         ans: cleanRec.ans,
@@ -663,7 +654,7 @@
       const encodedPayload = encodeURIComponent(JSON.stringify(compactPayload));
       if (encodedPayload.length > 6500) {
         if (statusEl && loaded) {
-          statusEl.textContent = "연동 완료 · 총 " + rounds.length + "회차 (로컬 저장됨)";
+          statusEl.textContent = "연동 완료 · " + rounds.length + "회차 · 사전 " + vocabList.length + "개 (로컬 저장됨)";
         }
         return;
       }
@@ -677,7 +668,7 @@
         finished = true;
         cleanup();
         if (statusEl && loaded) {
-          statusEl.textContent = "연동 완료 · 총 " + rounds.length + "회차 (대기 시간 초과)";
+          statusEl.textContent = "연동 완료 · " + rounds.length + "회차 · 사전 " + vocabList.length + "개 (응답 지연)";
         }
       }, 9000);
 
@@ -693,7 +684,7 @@
         cleanup();
         if (!statusEl || !loaded) return;
         if (res && res.ok === true) {
-          statusEl.textContent = "연동 완료 · 총 " + rounds.length + "회차 (서버 저장됨)";
+          statusEl.textContent = "연동 완료 · " + rounds.length + "회차 · 사전 " + vocabList.length + "개 (서버 저장됨)";
         } else {
           const reason = (res && res.error) ? res.error : "응답 형식 불일치";
           statusEl.textContent = "저장 오류: " + reason;
@@ -721,17 +712,22 @@
       document.body.appendChild(scriptEl);
     }
 
-    function saveRoundRecord(rKey, roundRec) {
+    function saveRoundRecord(rKey, roundRec, immediate) {
       const cleanRec = normalizeRecord(roundRec);
       records[rKey] = cleanRec;
-      try {
-        localStorage.setItem(STORE_KEY, JSON.stringify(records));
-      } catch (e) {}
+      try { localStorage.setItem(STORE_KEY, JSON.stringify(records)); } catch (e) {}
 
       pendingSaveKey = rKey;
       pendingSaveRec = cleanRec;
 
       if (saveTimer) clearTimeout(saveTimer);
+      if (immediate) {
+        pendingSaveKey = null;
+        pendingSaveRec = null;
+        flushRoundRecordToServer(rKey, cleanRec);
+        return;
+      }
+
       saveTimer = setTimeout(function() {
         const k = pendingSaveKey;
         const recToSend = pendingSaveRec;
@@ -740,7 +736,7 @@
         if (k && recToSend) {
           flushRoundRecordToServer(k, recToSend);
         }
-      }, 250);
+      }, 120);
     }
 
     function getRec(rKey) {
@@ -800,6 +796,46 @@
       return /(어법|문법|밑줄|틀린|고쳐|시제|수일치|분사|관계사|접속사|가정법|도치|병렬)/i.test(combined);
     }
 
+    async function fetchWebDefinitionIfNeeded(word) {
+      const lower = String(word || "").trim().toLowerCase();
+      if (!lower || !/^[a-z][a-z'-]{1,}$/i.test(lower)) return;
+      if (Object.prototype.hasOwnProperty.call(webDictCache, lower)) return;
+      if (fetchingWebWords.has(lower)) return;
+
+      fetchingWebWords.add(lower);
+      try {
+        const res = await fetch("https://api.dictionaryapi.dev/api/v2/entries/en/" + encodeURIComponent(lower));
+        if (!res.ok) {
+          webDictCache[lower] = "";
+          saveWebDictCache();
+          return;
+        }
+        const json = await res.json();
+        const defs = [];
+        if (Array.isArray(json)) {
+          json.forEach(function(entry) {
+            const meanings = Array.isArray(entry.meanings) ? entry.meanings : [];
+            meanings.forEach(function(m) {
+              const pos = m.partOfSpeech ? "(" + m.partOfSpeech + ") " : "";
+              const firstDef = Array.isArray(m.definitions) && m.definitions[0] && m.definitions[0].definition;
+              if (firstDef && defs.length < 2) {
+                defs.push(pos + firstDef);
+              }
+            });
+          });
+        }
+        webDictCache[lower] = defs.join("\n");
+        saveWebDictCache();
+        if (defs.length > 0 && activeTab === "REVIEW" && subFilter === "영어" && engSubMode === "VOCAB") {
+          render();
+        }
+      } catch (e) {
+        // 네트워크 실패 시 조용히 무시
+      } finally {
+        fetchingWebWords.delete(lower);
+      }
+    }
+
     function buildExamOnlyVocabList() {
       const stopWords = new Set([
         "the", "and", "for", "that", "with", "this", "from", "have", "has", "had",
@@ -851,19 +887,21 @@
             const dictEntry = dictByLower.get(lower);
             const hasCustom = Object.prototype.hasOwnProperty.call(customMeanings, lower);
             const inDict = Boolean(dictEntry && dictEntry.meaning);
+            const webDef = Object.prototype.hasOwnProperty.call(webDictCache, lower) ? webDictCache[lower] : "";
 
             let effectiveMeaning = "";
             if (hasCustom) {
               effectiveMeaning = customMeanings[lower];
             } else if (inDict) {
               effectiveMeaning = dictEntry.meaning;
+            } else if (webDef) {
+              effectiveMeaning = webDef;
             }
 
             examMap.set(lower, {
               word: dictEntry ? dictEntry.word : clean,
               lower: lower,
               meaning: effectiveMeaning,
-              inDict: inDict,
               hasCustom: hasCustom,
               sourceTag: rKey + " · 문 " + q.id
             });
@@ -901,7 +939,6 @@
 
       const knownCount = examWords.filter(function(x) { return getWordMastery(x.word) === "KNOWN"; }).length;
       const unknownCount = examWords.filter(function(x) { return getWordMastery(x.word) === "UNKNOWN"; }).length;
-      const missingMeaningCount = examWords.filter(function(x) { return !x.meaning; }).length;
 
       const toolbar = document.createElement("div");
       toolbar.className = "vocab-toolbar";
@@ -910,8 +947,7 @@
       countSpan.className = "vocab-count";
       countSpan.textContent =
         "문제 출현 " + filteredWords.length + "/" + examWords.length +
-        "개 · 아는 단어 " + knownCount + " · 모르는 단어 " + unknownCount +
-        (missingMeaningCount > 0 ? " · 뜻 미입력 " + missingMeaningCount : "");
+        "개 · 아는 단어 " + knownCount + " · 모르는 단어 " + unknownCount;
 
       toolbar.appendChild(countSpan);
       container.appendChild(toolbar);
@@ -926,6 +962,10 @@
 
       const slice = filteredWords.slice(0, vocabShownCount);
       slice.forEach(function(item, idx) {
+        if (!item.meaning) {
+          fetchWebDefinitionIfNeeded(item.lower);
+        }
+
         const lowerKey = item.lower;
         const cardToggleKey = lowerKey + ":" + idx;
         const isOpen = Boolean(revealedVocabMap[cardToggleKey]);
@@ -947,12 +987,7 @@
         wordEl.textContent = item.word || "";
         wordRow.appendChild(wordEl);
 
-        if (!item.inDict && !item.hasCustom) {
-          const missBadge = document.createElement("span");
-          missBadge.className = "custom-tag";
-          missBadge.textContent = "단어장 미등록";
-          wordRow.appendChild(missBadge);
-        } else if (item.hasCustom) {
+        if (item.hasCustom) {
           const custBadge = document.createElement("span");
           custBadge.className = "custom-tag";
           custBadge.textContent = "직접 수정";
@@ -989,7 +1024,7 @@
 
         const meaningEl = document.createElement("div");
         meaningEl.className = isOpen ? "vocab-meaning" : "vocab-meaning masked";
-        meaningEl.textContent = item.meaning || "아직 뜻이 입력되지 않았습니다. '뜻 수정'으로 넣어보세요.";
+        meaningEl.textContent = item.meaning || "웹 사전 뜻 조회 중... ('뜻 수정'으로 직접 입력 가능)";
         meaningEl.onclick = toggleMeaning;
         card.appendChild(meaningEl);
 
@@ -1314,9 +1349,7 @@
           const key = String(r.round || idx);
           records[key] = mergeRoundRecord(r.userRecord, records[key]);
         });
-        try {
-          localStorage.setItem(STORE_KEY, JSON.stringify(records));
-        } catch (e) {}
+        try { localStorage.setItem(STORE_KEY, JSON.stringify(records)); } catch (e) {}
 
         if (rounds.length === 0) {
           showError("구글 드라이브 '9급_고용노동직_모의고사' 폴더 안에 회차 .json 파일이 없습니다.");
@@ -1420,7 +1453,7 @@
         if (singleMode) rec.singleGraded[qId] = true;
       }
 
-      saveRoundRecord(rKey, rec);
+      saveRoundRecord(rKey, rec, false);
       render();
     }
 
@@ -1436,7 +1469,7 @@
         if (!rec.optMarks[qId]) rec.optMarks[qId] = {};
         if (rec.optMarks[qId][oIdx] === nextMark) delete rec.optMarks[qId][oIdx];
         else rec.optMarks[qId][oIdx] = nextMark;
-        saveRoundRecord(rKey, rec);
+        saveRoundRecord(rKey, rec, false);
         render();
         return true;
       }
@@ -1558,25 +1591,25 @@
         scoreBox.style.display = "none";
       }
 
-      const singleNav = document.getElementById("singleNav");
+      const singleNavBottom = document.getElementById("singleNavBottom");
       const list = document.getElementById("list");
       list.innerHTML = "";
 
       if (showVocabMasteryBar) {
-        singleNav.style.display = "none";
+        singleNavBottom.style.display = "none";
         renderVocabCards(list);
         return;
       }
 
       if (!isSolve && reviewFilter === "CONCEPT_Q") {
-        singleNav.style.display = "none";
+        singleNavBottom.style.display = "none";
         renderConceptDrillList(list);
         return;
       }
 
       const filtered = collectEntriesForView();
       if (filtered.length === 0) {
-        singleNav.style.display = "none";
+        singleNavBottom.style.display = "none";
         list.innerHTML = '<div class="card">표시할 항목이 없습니다.</div>';
         return;
       }
@@ -1586,12 +1619,12 @@
         if (singleIdx >= filtered.length) singleIdx = filtered.length - 1;
         if (singleIdx < 0) singleIdx = 0;
         itemsToRender = [filtered[singleIdx]];
-        singleNav.style.display = "flex";
+        singleNavBottom.style.display = "flex";
         document.getElementById("singlePosText").textContent = (singleIdx + 1) + " / " + filtered.length + "문제";
         document.getElementById("prevQBtn").disabled = singleIdx <= 0;
         document.getElementById("nextQBtn").disabled = singleIdx >= filtered.length - 1;
       } else {
-        singleNav.style.display = "none";
+        singleNavBottom.style.display = "none";
       }
 
       itemsToRender.forEach(function(entry) {
@@ -1795,7 +1828,7 @@
               const answerText = await askGeminiAboutQuestion(savedKey, fullPrompt);
               qaList.push({ q: questionText, a: answerText });
               rec.qa[q.id] = qaList;
-              saveRoundRecord(rKey, rec);
+              saveRoundRecord(rKey, rec, false);
               askInput.value = "";
               paintQaHistory();
             } catch (err) {
@@ -1816,7 +1849,7 @@
 
     function executeGradeAll(rKey, rec) {
       rec.graded = true;
-      saveRoundRecord(rKey, rec);
+      saveRoundRecord(rKey, rec, true);
       render();
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
@@ -1953,7 +1986,7 @@
       const rKey = String(r.round || rIdx);
       const emptyRec = normalizeRecord({});
       singleIdx = 0;
-      saveRoundRecord(rKey, emptyRec);
+      saveRoundRecord(rKey, emptyRec, true);
       render();
     };
 
