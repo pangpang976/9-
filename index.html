@@ -192,6 +192,14 @@
       padding: 2px 7px;
       border-radius: 999px;
     }
+    .custom-tag {
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: #6d28d9;
+      background: #f5f3ff;
+      padding: 2px 7px;
+      border-radius: 999px;
+    }
     .status-pill {
       font-size: 0.72rem;
       font-weight: 700;
@@ -238,6 +246,13 @@
       color: #475569;
       font-size: 0.82rem;
       font-weight: 700;
+    }
+    .vocab-edit-box {
+      margin-top: 8px;
+      padding: 10px;
+      border-radius: 8px;
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
     }
     .vocab-actions {
       display: flex;
@@ -474,7 +489,7 @@
         <button class="chip" data-rev-filter="CONCEPT_Q" type="button">08:00 개념 질문</button>
       </div>
       <div class="bar" id="engSubModeBar" style="display:none;">
-        <button class="chip active" data-eng-mode="VOCAB" type="button">단어장(뜻 가림)</button>
+        <button class="chip active" data-eng-mode="VOCAB" type="button">문제 출현 단어장</button>
         <button class="chip" data-eng-mode="LEXIS" type="button">어휘·문항 복습</button>
       </div>
       <div class="bar" id="vocabMasteryBar" style="display:none;">
@@ -535,19 +550,21 @@
 
   <script>
     const API_URL = "https://script.google.com/macros/s/AKfycbwctxyyvWugbXSJFbDsR1n2nrJ2qb6uBz8KGxk40EcvZUFqvsev-aCLfemmEy6yRFRRWA/exec";
-    const STORE_KEY = "labor9_exam_v21";
+    const STORE_KEY = "labor9_exam_v22";
     const ASK_KEY_STORAGE = "labor9_ask_gemini_key";
-    const DRILL_STATE_KEY = "labor9_morning_drill_v6";
-    const VOCAB_MASTERY_KEY = "labor9_vocab_mastery_v1";
+    const DRILL_STATE_KEY = "labor9_morning_drill_v7";
+    const VOCAB_MASTERY_KEY = "labor9_vocab_mastery_v2";
+    const CUSTOM_MEANINGS_KEY = "labor9_custom_vocab_meanings_v1";
 
     let rounds = [];
     let vocabList = [];
-    let vocabCategory = "ALL";
     let vocabMasteryFilter = "ALL"; // "ALL" | "UNSEEN" | "UNKNOWN" | "KNOWN"
     let vocabPageSize = 50;
     let vocabShownCount = 50;
     let revealedVocabMap = {};
+    let editingVocabMap = {};
     let vocabMastery = {}; // { [lowerWord]: "KNOWN" | "UNKNOWN" }
+    let customMeanings = {}; // { [lowerWord]: "직접 입력/수정한 뜻" }
 
     let rIdx = 0;
     let activeTab = "SOLVE";
@@ -583,9 +600,21 @@
       vocabMastery = {};
     }
 
+    try {
+      customMeanings = JSON.parse(localStorage.getItem(CUSTOM_MEANINGS_KEY) || "{}");
+    } catch (e) {
+      customMeanings = {};
+    }
+
     function saveVocabMastery() {
       try {
         localStorage.setItem(VOCAB_MASTERY_KEY, JSON.stringify(vocabMastery));
+      } catch (e) {}
+    }
+
+    function saveCustomMeanings() {
+      try {
+        localStorage.setItem(CUSTOM_MEANINGS_KEY, JSON.stringify(customMeanings));
       } catch (e) {}
     }
 
@@ -771,24 +800,7 @@
       return /(어법|문법|밑줄|틀린|고쳐|시제|수일치|분사|관계사|접속사|가정법|도치|병렬)/i.test(combined);
     }
 
-    function escapeRegExp(str) {
-      return String(str || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    }
-
-    function extractInlineMeaningFromQuestion(word, q) {
-      const target = String(word || "").toLowerCase();
-      const lines = Array.isArray(q.explanations) ? q.explanations : [];
-      const joined = lines.join(" ");
-      const parenMatch = joined.match(
-        new RegExp("\\b" + escapeRegExp(target) + "\\b\\s*\\(([^()\\n]{1,60})\\)", "i")
-      );
-      if (parenMatch && parenMatch[1]) {
-        return parenMatch[1].trim();
-      }
-      return "";
-    }
-
-    function collectExamEnglishWordInfo() {
+    function buildExamOnlyVocabList() {
       const stopWords = new Set([
         "the", "and", "for", "that", "with", "this", "from", "have", "has", "had",
         "are", "was", "were", "been", "being", "will", "would", "could", "should",
@@ -800,6 +812,20 @@
         "over", "under", "between", "through", "during", "before", "after", "above",
         "below", "out", "off", "up", "down", "so", "if", "also", "very", "just"
       ]);
+
+      const dictByLower = new Map();
+      vocabList.forEach(function(v) {
+        if (!v || !v.word) return;
+        const lower = String(v.word).trim().toLowerCase();
+        if (!lower) return;
+        if (!dictByLower.has(lower)) {
+          dictByLower.set(lower, {
+            word: String(v.word).trim(),
+            meaning: String(v.meaning || "").trim(),
+            category: String(v.category || "").trim()
+          });
+        }
+      });
 
       const examMap = new Map();
 
@@ -820,78 +846,32 @@
             const clean = token.replace(/^['-]+|['-]+$/g, "");
             const lower = clean.toLowerCase();
             if (lower.length < 3 || stopWords.has(lower)) return;
-            if (!examMap.has(lower)) {
-              examMap.set(lower, {
-                word: clean,
-                sourceTag: rKey + " · 문 " + q.id,
-                inlineMeaning: extractInlineMeaningFromQuestion(clean, q)
-              });
+            if (examMap.has(lower)) return;
+
+            const dictEntry = dictByLower.get(lower);
+            const hasCustom = Object.prototype.hasOwnProperty.call(customMeanings, lower);
+            const inDict = Boolean(dictEntry && dictEntry.meaning);
+
+            let effectiveMeaning = "";
+            if (hasCustom) {
+              effectiveMeaning = customMeanings[lower];
+            } else if (inDict) {
+              effectiveMeaning = dictEntry.meaning;
             }
+
+            examMap.set(lower, {
+              word: dictEntry ? dictEntry.word : clean,
+              lower: lower,
+              meaning: effectiveMeaning,
+              inDict: inDict,
+              hasCustom: hasCustom,
+              sourceTag: rKey + " · 문 " + q.id
+            });
           });
         });
       });
 
-      return examMap;
-    }
-
-    function buildPrioritizedVocabList() {
-      const examMap = collectExamEnglishWordInfo();
-      const dictByLower = new Map();
-
-      vocabList.forEach(function(v) {
-        if (!v || !v.word) return;
-        const lower = String(v.word).trim().toLowerCase();
-        if (!lower) return;
-        if (!dictByLower.has(lower)) {
-          dictByLower.set(lower, {
-            word: String(v.word).trim(),
-            meaning: String(v.meaning || "").trim(),
-            category: String(v.category || "기타").trim()
-          });
-        }
-      });
-
-      const merged = [];
-      const seen = new Set();
-
-      // 1순위: 문제(기출/모의고사)에 출현한 단어 먼저 배치
-      examMap.forEach(function(info, lower) {
-        if (seen.has(lower)) return;
-        seen.add(lower);
-        const dictEntry = dictByLower.get(lower);
-        const meaningText = (dictEntry && dictEntry.meaning)
-          ? dictEntry.meaning
-          : (info.inlineMeaning || "단어장 미등록 · 문항 해설 참고");
-        const catText = (dictEntry && dictEntry.category)
-          ? dictEntry.category
-          : "문제 출현";
-
-        merged.push({
-          word: dictEntry ? dictEntry.word : info.word,
-          meaning: meaningText,
-          category: catText,
-          fromExam: true,
-          examSource: info.sourceTag
-        });
-      });
-
-      // 2순위: 남은 단어장 전체 단어
-      vocabList.forEach(function(v) {
-        if (!v || !v.word) return;
-        const w = String(v.word).trim();
-        const lower = w.toLowerCase();
-        if (seen.has(lower)) return;
-        seen.add(lower);
-        merged.push({
-          word: w,
-          meaning: String(v.meaning || "뜻 정보 없음").trim(),
-          category: String(v.category || "기타").trim(),
-          fromExam: false,
-          examSource: ""
-        });
-      });
-
-      return merged;
+      return Array.from(examMap.values());
     }
 
     function getWordMastery(word) {
@@ -911,73 +891,45 @@
     }
 
     function renderVocabCards(container) {
-      const allPrioritized = buildPrioritizedVocabList();
+      const examWords = buildExamOnlyVocabList();
 
-      const categories = ["ALL", "EXAM_ONLY"];
-      const seenCats = new Set(["ALL", "EXAM_ONLY"]);
-      allPrioritized.forEach(function(item) {
-        const cat = String(item.category || "기타").trim();
-        if (cat && !seenCats.has(cat)) {
-          seenCats.add(cat);
-          categories.push(cat);
-        }
-      });
-
-      const filteredWords = allPrioritized.filter(function(item) {
-        if (vocabCategory === "EXAM_ONLY" && !item.fromExam) return false;
-        if (vocabCategory !== "ALL" && vocabCategory !== "EXAM_ONLY" && item.category !== vocabCategory) {
-          return false;
-        }
+      const filteredWords = examWords.filter(function(item) {
         const m = getWordMastery(item.word);
         if (vocabMasteryFilter !== "ALL" && m !== vocabMasteryFilter) return false;
         return true;
       });
 
-      const examTotalCount = allPrioritized.filter(function(x) { return x.fromExam; }).length;
-      const knownTotalCount = allPrioritized.filter(function(x) { return getWordMastery(x.word) === "KNOWN"; }).length;
-      const unknownTotalCount = allPrioritized.filter(function(x) { return getWordMastery(x.word) === "UNKNOWN"; }).length;
+      const knownCount = examWords.filter(function(x) { return getWordMastery(x.word) === "KNOWN"; }).length;
+      const unknownCount = examWords.filter(function(x) { return getWordMastery(x.word) === "UNKNOWN"; }).length;
+      const missingMeaningCount = examWords.filter(function(x) { return !x.meaning; }).length;
 
       const toolbar = document.createElement("div");
       toolbar.className = "vocab-toolbar";
 
-      const catSelect = document.createElement("select");
-      categories.forEach(function(cat) {
-        const opt = document.createElement("option");
-        opt.value = cat;
-        if (cat === "ALL") opt.textContent = "기출·문제 우선 전체 (" + allPrioritized.length + ")";
-        else if (cat === "EXAM_ONLY") opt.textContent = "문제 출현 단어만 (" + examTotalCount + ")";
-        else opt.textContent = cat;
-        if (cat === vocabCategory) opt.selected = true;
-        catSelect.appendChild(opt);
-      });
-      catSelect.onchange = function(e) {
-        vocabCategory = e.target.value;
-        vocabShownCount = vocabPageSize;
-        render();
-      };
-
       const countSpan = document.createElement("span");
       countSpan.className = "vocab-count";
       countSpan.textContent =
-        "표시 " + filteredWords.length + "개 · 아는 단어 " + knownTotalCount + " · 모르는 단어 " + unknownTotalCount;
+        "문제 출현 " + filteredWords.length + "/" + examWords.length +
+        "개 · 아는 단어 " + knownCount + " · 모르는 단어 " + unknownCount +
+        (missingMeaningCount > 0 ? " · 뜻 미입력 " + missingMeaningCount : "");
 
-      toolbar.appendChild(catSelect);
       toolbar.appendChild(countSpan);
       container.appendChild(toolbar);
 
       if (filteredWords.length === 0) {
         const emptyCard = document.createElement("div");
         emptyCard.className = "card";
-        emptyCard.textContent = "현재 필터 조건에 맞는 단어가 없습니다.";
+        emptyCard.textContent = "현재 조건에 맞는 문제 출현 단어가 없습니다.";
         container.appendChild(emptyCard);
         return;
       }
 
       const slice = filteredWords.slice(0, vocabShownCount);
       slice.forEach(function(item, idx) {
-        const lowerKey = String(item.word || "").trim().toLowerCase();
+        const lowerKey = item.lower;
         const cardToggleKey = lowerKey + ":" + idx;
         const isOpen = Boolean(revealedVocabMap[cardToggleKey]);
+        const isEditing = Boolean(editingVocabMap[lowerKey]);
         const mastery = getWordMastery(item.word);
 
         const card = document.createElement("div");
@@ -995,11 +947,16 @@
         wordEl.textContent = item.word || "";
         wordRow.appendChild(wordEl);
 
-        if (item.fromExam) {
-          const exBadge = document.createElement("span");
-          exBadge.className = "exam-tag";
-          exBadge.textContent = "문제 출현";
-          wordRow.appendChild(exBadge);
+        if (!item.inDict && !item.hasCustom) {
+          const missBadge = document.createElement("span");
+          missBadge.className = "custom-tag";
+          missBadge.textContent = "단어장 미등록";
+          wordRow.appendChild(missBadge);
+        } else if (item.hasCustom) {
+          const custBadge = document.createElement("span");
+          custBadge.className = "custom-tag";
+          custBadge.textContent = "직접 수정";
+          wordRow.appendChild(custBadge);
         }
 
         if (mastery === "KNOWN") {
@@ -1016,9 +973,10 @@
 
         const metaEl = document.createElement("span");
         metaEl.className = "vocab-meta";
-        metaEl.textContent = (item.examSource ? item.examSource + " · " : "") + (isOpen ? "뜻 보임" : "뜻 가림");
+        metaEl.textContent = item.sourceTag + " · " + (isOpen ? "뜻 보임" : "뜻 가림");
 
         function toggleMeaning() {
+          if (isEditing) return;
           revealedVocabMap[cardToggleKey] = !revealedVocabMap[cardToggleKey];
           render();
         }
@@ -1031,9 +989,62 @@
 
         const meaningEl = document.createElement("div");
         meaningEl.className = isOpen ? "vocab-meaning" : "vocab-meaning masked";
-        meaningEl.textContent = item.meaning || "뜻 정보 없음";
+        meaningEl.textContent = item.meaning || "아직 뜻이 입력되지 않았습니다. '뜻 수정'으로 넣어보세요.";
         meaningEl.onclick = toggleMeaning;
         card.appendChild(meaningEl);
+
+        if (isEditing) {
+          const editBox = document.createElement("div");
+          editBox.className = "vocab-edit-box";
+
+          const input = document.createElement("input");
+          input.type = "text";
+          input.className = "ask-input";
+          input.style.width = "100%";
+          input.value = item.meaning || "";
+          input.placeholder = "뜻을 입력하세요 (예: ~할 여력이 되다, ~을 능가하다)";
+
+          const editBtns = document.createElement("div");
+          editBtns.style.display = "flex";
+          editBtns.style.gap = "6px";
+          editBtns.style.marginTop = "8px";
+
+          const saveBtn = document.createElement("button");
+          saveBtn.type = "button";
+          saveBtn.className = "btn primary";
+          saveBtn.style.padding = "5px 10px";
+          saveBtn.style.fontSize = "0.8rem";
+          saveBtn.textContent = "뜻 저장";
+          saveBtn.onclick = function() {
+            const val = input.value.trim();
+            if (val) {
+              customMeanings[lowerKey] = val;
+            } else {
+              delete customMeanings[lowerKey];
+            }
+            saveCustomMeanings();
+            editingVocabMap[lowerKey] = false;
+            revealedVocabMap[cardToggleKey] = true;
+            render();
+          };
+
+          const cancelEditBtn = document.createElement("button");
+          cancelEditBtn.type = "button";
+          cancelEditBtn.className = "btn";
+          cancelEditBtn.style.padding = "5px 10px";
+          cancelEditBtn.style.fontSize = "0.8rem";
+          cancelEditBtn.textContent = "취소";
+          cancelEditBtn.onclick = function() {
+            editingVocabMap[lowerKey] = false;
+            render();
+          };
+
+          editBtns.appendChild(saveBtn);
+          editBtns.appendChild(cancelEditBtn);
+          editBox.appendChild(input);
+          editBox.appendChild(editBtns);
+          card.appendChild(editBox);
+        }
 
         const actions = document.createElement("div");
         actions.className = "vocab-actions";
@@ -1062,8 +1073,21 @@
           render();
         };
 
+        const editBtn = document.createElement("button");
+        editBtn.type = "button";
+        editBtn.className = "btn";
+        editBtn.style.padding = "5px 10px";
+        editBtn.style.fontSize = "0.8rem";
+        editBtn.textContent = isEditing ? "편집 중" : "뜻 수정";
+        editBtn.onclick = function(e) {
+          e.stopPropagation();
+          editingVocabMap[lowerKey] = !editingVocabMap[lowerKey];
+          render();
+        };
+
         actions.appendChild(knowBtn);
         actions.appendChild(unknowBtn);
+        actions.appendChild(editBtn);
 
         if (mastery !== "UNSEEN") {
           const resetBtn = document.createElement("button");
@@ -1300,7 +1324,7 @@
         }
 
         document.getElementById("statusText").textContent =
-          "연동 완료 · " + rounds.length + "회차 · 단어 " + vocabList.length + "개";
+          "연동 완료 · " + rounds.length + "회차 · 사전 " + vocabList.length + "개";
 
         const sel = document.getElementById("roundSel");
         sel.innerHTML = "";
