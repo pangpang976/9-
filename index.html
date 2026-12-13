@@ -321,7 +321,7 @@
 
   <script>
     const API_URL = "https://script.google.com/macros/s/AKfycbw04UhEzysOFpkwGU5QzC-uskg6pyUZ3Gt7r5aodK8rSwYxX-CIfMae4FH-cBIm0SrXiQ/exec";
-    const STORE_KEY = "labor9_exam_v5";
+    const STORE_KEY = "labor9_exam_v6";
     const ASK_KEY_STORAGE = "labor9_ask_gemini_key";
 
     let rounds = [];
@@ -341,43 +341,41 @@
       records = {};
     }
 
-    function mergeRoundRecord(cloudR, localR) {
-      if (!cloudR) return localR;
-      if (!localR) return cloudR;
+    function normalizeRecord(recObj) {
+      const src = (recObj && typeof recObj === "object") ? recObj : {};
+      return {
+        ans: Object.assign({}, src.ans || {}),
+        optMarks: Object.assign({}, src.optMarks || {}),
+        graded: Boolean(src.graded),
+        singleGraded: Object.assign({}, src.singleGraded || {}),
+        qa: Object.assign({}, src.qa || {})
+      };
+    }
 
-      const cloudAnsCount = Object.keys((cloudR && cloudR.ans) || {}).length;
-      const localAnsCount = Object.keys((localR && localR.ans) || {}).length;
-      const base = cloudAnsCount >= localAnsCount
-        ? Object.assign({}, localR, cloudR)
-        : Object.assign({}, cloudR, localR);
+    function mergeRoundRecord(fileRec, localRec) {
+      const f = normalizeRecord(fileRec);
+      const l = normalizeRecord(localRec);
+      const fCount = Object.keys(f.ans).length;
+      const lCount = Object.keys(l.ans).length;
+      const base = lCount > fCount ? Object.assign({}, f, l) : Object.assign({}, l, f);
 
-      base.ans = Object.assign({}, (cloudR && cloudR.ans) || {}, (localR && localR.ans) || {});
-      base.optMarks = Object.assign({}, (cloudR && cloudR.optMarks) || {}, (localR && localR.optMarks) || {});
-      base.singleGraded = Object.assign({}, (cloudR && cloudR.singleGraded) || {}, (localR && localR.singleGraded) || {});
-      base.qa = Object.assign({}, (cloudR && cloudR.qa) || {}, (localR && localR.qa) || {});
-      base.graded = Boolean((cloudR && cloudR.graded) || (localR && localR.graded));
+      base.ans = Object.assign({}, f.ans, l.ans);
+      base.optMarks = Object.assign({}, f.optMarks, l.optMarks);
+      base.singleGraded = Object.assign({}, f.singleGraded, l.singleGraded);
+      base.qa = Object.assign({}, f.qa, l.qa);
+      base.graded = Boolean(f.graded || l.graded);
       return base;
     }
 
-    function mergeAllRecords(cloudRecs, localRecs) {
-      const merged = {};
-      const allKeys = new Set([
-        ...Object.keys((cloudRecs && typeof cloudRecs === "object") ? cloudRecs : {}),
-        ...Object.keys((localRecs && typeof localRecs === "object") ? localRecs : {})
-      ]);
-      allKeys.forEach(function(k) {
-        merged[k] = mergeRoundRecord(cloudRecs && cloudRecs[k], localRecs && localRecs[k]);
-      });
-      return merged;
-    }
-
-    function saveRec() {
+    function saveRoundRecord(rKey, roundRec) {
+      const cleanRec = normalizeRecord(roundRec);
+      records[rKey] = cleanRec;
       try {
         localStorage.setItem(STORE_KEY, JSON.stringify(records));
       } catch (e) {}
 
       const statusEl = document.getElementById("statusText");
-      if (statusEl) statusEl.textContent = "기록 저장 중...";
+      if (statusEl) statusEl.textContent = rKey + " 기록 저장 중...";
 
       try {
         fetch(API_URL, {
@@ -385,7 +383,11 @@
           mode: "no-cors",
           keepalive: true,
           headers: { "Content-Type": "text/plain;charset=utf-8" },
-          body: JSON.stringify({ action: "saveRecords", records: records })
+          body: JSON.stringify({
+            action: "saveRoundRecord",
+            round: rKey,
+            userRecord: cleanRec
+          })
         }).then(function() {
           if (statusEl && loaded) {
             statusEl.textContent = "연동 완료 · 총 " + rounds.length + "회차 (저장됨)";
@@ -400,16 +402,13 @@
 
     function getRec(rKey) {
       if (!records[rKey]) {
-        records[rKey] = { ans: {}, optMarks: {}, graded: false, singleGraded: {}, qa: {} };
+        records[rKey] = normalizeRecord({});
       }
-      if (!records[rKey].optMarks) records[rKey].optMarks = {};
-      if (!records[rKey].singleGraded) records[rKey].singleGraded = {};
-      if (!records[rKey].qa) records[rKey].qa = {};
       return records[rKey];
     }
 
     function isQuestionRevealed(rec, qId) {
-      return Boolean(rec.graded || rec.singleGraded[qId]);
+      return Boolean(rec.graded || (rec.singleGraded && rec.singleGraded[qId]));
     }
 
     function hasMarkedOption(rec, qId) {
@@ -448,10 +447,14 @@
         return;
       }
       rounds = Array.isArray(data.rounds) ? data.rounds : [];
-      if (data.cloudRecords && typeof data.cloudRecords === "object") {
-        records = mergeAllRecords(data.cloudRecords, records);
-        try { localStorage.setItem(STORE_KEY, JSON.stringify(records)); } catch (e) {}
-      }
+      rounds.forEach(function(r, idx) {
+        const key = String(r.round || idx);
+        records[key] = mergeRoundRecord(r.userRecord, records[key]);
+      });
+      try {
+        localStorage.setItem(STORE_KEY, JSON.stringify(records));
+      } catch (e) {}
+
       if (rounds.length === 0) {
         showError("구글 드라이브 '9급_고용노동직_모의고사' 폴더 안에 .json 파일이 없습니다.");
         return;
@@ -524,7 +527,7 @@
       throw lastErr || new Error("질문 답변에 실패했습니다.");
     }
 
-    function attachSwipeMarkHandlers(btn, rec, qId, oIdx) {
+    function attachSwipeMarkHandlers(btn, rKey, rec, qId, oIdx) {
       let startX = 0;
       let startY = 0;
       let swiped = false;
@@ -539,7 +542,7 @@
         } else {
           rec.optMarks[qId][oIdx] = nextMark;
         }
-        saveRec();
+        saveRoundRecord(rKey, rec);
         render();
         return true;
       }
@@ -578,7 +581,7 @@
         if (isQuestionRevealed(rec, qId)) return;
         rec.ans[qId] = oIdx;
         if (singleMode) rec.singleGraded[qId] = true;
-        saveRec();
+        saveRoundRecord(rKey, rec);
         render();
       };
     }
@@ -696,7 +699,7 @@
             btn.appendChild(pill);
           }
 
-          attachSwipeMarkHandlers(btn, rec, q.id, oIdx);
+          attachSwipeMarkHandlers(btn, rKey, rec, q.id, oIdx);
           wrap.appendChild(btn);
           card.appendChild(wrap);
         });
@@ -825,7 +828,7 @@
               const answerText = await askGeminiAboutQuestion(savedKey, fullPrompt);
               qaList.push({ q: questionText, a: answerText });
               rec.qa[q.id] = qaList;
-              saveRec();
+              saveRoundRecord(rKey, rec);
               askInput.value = "";
               paintQaHistory();
             } catch (err) {
@@ -844,9 +847,9 @@
       });
     }
 
-    function executeGradeAll(rec) {
+    function executeGradeAll(rKey, rec) {
       rec.graded = true;
-      saveRec();
+      saveRoundRecord(rKey, rec);
       render();
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
@@ -914,7 +917,8 @@
     document.getElementById("gradeBtn").onclick = function() {
       const r = rounds[rIdx];
       if (!r) return;
-      const rec = getRec(String(r.round || rIdx));
+      const rKey = String(r.round || rIdx);
+      const rec = getRec(rKey);
       const qs = Array.isArray(r.questions) ? r.questions : [];
 
       if (!singleMode && subFilter === "ALL" && qs.length > 0) {
@@ -931,7 +935,7 @@
       }
 
       pendingForceGrade = false;
-      executeGradeAll(rec);
+      executeGradeAll(rKey, rec);
     };
 
     document.getElementById("cancelGradeBtn").onclick = function() {
@@ -943,7 +947,7 @@
       const r = rounds[rIdx];
       if (!r) return;
       pendingForceGrade = true;
-      executeGradeAll(getRec(String(r.round || rIdx)));
+      executeGradeAll(String(r.round || rIdx), getRec(String(r.round || rIdx)));
     };
 
     document.getElementById("goUnansweredBtn").onclick = function() {
@@ -965,13 +969,14 @@
       const r = rounds[rIdx];
       if (!r) return;
       if (!confirm("현재 회차의 답안, 선지 표시, 채점 결과, 질문 기록을 모두 초기화할까요?")) return;
-      records[String(r.round || rIdx)] = { ans: {}, optMarks: {}, graded: false, singleGraded: {}, qa: {} };
+      const rKey = String(r.round || rIdx);
+      const emptyRec = normalizeRecord({});
       wrongOnly = false;
       markedOptOnly = false;
       singleIdx = 0;
       document.getElementById("wrongBtn").classList.remove("active");
       document.getElementById("markedOptBtn").classList.remove("active");
-      saveRec();
+      saveRoundRecord(rKey, emptyRec);
       render();
     };
 
