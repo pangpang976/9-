@@ -9,7 +9,7 @@
       --bg: #f4f6f9;
       --card: #ffffff;
       --primary: #1e3a8a;
-      --primary-light: #eff6ff;
+      --primary-light: #eff6ff:
       --border: #e2e8f0;
       --text: #1e293b;
       --muted: #64748b;
@@ -341,31 +341,60 @@
       records = {};
     }
 
+    function mergeRoundRecord(cloudR, localR) {
+      if (!cloudR) return localR;
+      if (!localR) return cloudR;
+
+      const cloudAnsCount = Object.keys((cloudR && cloudR.ans) || {}).length;
+      const localAnsCount = Object.keys((localR && localR.ans) || {}).length;
+      const base = cloudAnsCount >= localAnsCount ? Object.assign({}, localR, cloudR) : Object.assign({}, cloudR, localR);
+
+      base.ans = Object.assign({}, (cloudR && cloudR.ans) || {}, (localR && localR.ans) || {});
+      base.optMarks = Object.assign({}, (cloudR && cloudR.optMarks) || {}, (localR && localR.optMarks) || {});
+      base.singleGraded = Object.assign({}, (cloudR && cloudR.singleGraded) || {}, (localR && localR.singleGraded) || {});
+      base.qa = Object.assign({}, (cloudR && cloudR.qa) || {}, (localR && localR.qa) || {});
+      base.graded = Boolean((cloudR && cloudR.graded) || (localR && localR.graded));
+      return base;
+    }
+
+    function mergeAllRecords(cloudRecs, localRecs) {
+      const merged = {};
+      const allKeys = new Set([
+        ...Object.keys((cloudRecs && typeof cloudRecs === "object") ? cloudRecs : {}),
+        ...Object.keys((localRecs && typeof localRecs === "object") ? localRecs : {})
+      ]);
+      allKeys.forEach(function(k) {
+        merged[k] = mergeRoundRecord(cloudRecs && cloudRecs[k], localRecs && localRecs[k]);
+      });
+      return merged;
+    }
+
     function saveRec() {
       try {
         localStorage.setItem(STORE_KEY, JSON.stringify(records));
       } catch (e) {}
-      // Apps Script에 클라우드 기록 저장 시도 (doPost가 구현된 경우 자동 반영)
+
+      const statusEl = document.getElementById("statusText");
+      if (statusEl) statusEl.textContent = "기록 저장 중...";
+
       try {
         fetch(API_URL, {
           method: "POST",
           mode: "no-cors",
+          keepalive: true,
           headers: { "Content-Type": "text/plain;charset=utf-8" },
           body: JSON.stringify({ action: "saveRecords", records: records })
-        }).catch(function() {});
+        }).then(function() {
+          if (statusEl && loaded) {
+            statusEl.textContent = "연동 완료 · 총 " + rounds.length + "회차 (저장됨)";
+          }
+        }).catch(function() {
+          if (statusEl && loaded) {
+            statusEl.textContent = "연동 완료 · 총 " + rounds.length + "회차 (로컬 저장됨)";
+          }
+        });
       } catch (e) {}
     }
-
-    function getRec(rKey) {
-      if (!records[rKey]) {
-        records[rKey] = { ans: {}, optMarks: {}, graded: false, singleGraded: {}, qa: {} };
-      }
-      if (!records[rKey].optMarks) records[rKey].optMarks = {};
-      if (!records[rKey].singleGraded) records[rKey].singleGraded = {};
-      if (!records[rKey].qa) records[rKey].qa = {};
-      return records[rKey];
-    }
-
     function isQuestionRevealed(rec, qId) {
       return Boolean(rec.graded || rec.singleGraded[qId]);
     }
@@ -406,8 +435,8 @@
         return;
       }
       rounds = Array.isArray(data.rounds) ? data.rounds : [];
-      if (data.cloudRecords && typeof data.cloudRecords === "object") {
-        records = Object.assign({}, data.cloudRecords, records);
+    if (data.cloudRecords && typeof data.cloudRecords === "object") {
+        records = mergeAllRecords(data.cloudRecords, records);
         try { localStorage.setItem(STORE_KEY, JSON.stringify(records)); } catch (e) {}
       }
       if (rounds.length === 0) {
