@@ -402,9 +402,9 @@
 
   <script>
     const API_URL = "https://script.google.com/macros/s/AKfycbxIcP-d6FGxhhBpG1Q5X74wuT54u7QYMGq_ariy_sOeKkoGF3E6CDjarF_459SlP5veaA/exec";
-    const STORE_KEY = "labor9_exam_v17";
+    const STORE_KEY = "labor9_exam_v18";
     const ASK_KEY_STORAGE = "labor9_ask_gemini_key";
-    const DRILL_STATE_KEY = "labor9_morning_drill_v2";
+    const DRILL_STATE_KEY = "labor9_morning_drill_v3";
 
     let rounds = [];
     let rIdx = 0;
@@ -605,6 +605,17 @@
       return String(subj || "").indexOf("법") !== -1;
     }
 
+    function isEnglishGrammarQuestion(q) {
+      const combined = [
+        q.stem || "",
+        q.passage || "",
+        Array.isArray(q.options) ? q.options.join(" ") : "",
+        Array.isArray(q.explanations) ? q.explanations.join(" ") : "",
+        q.concept || ""
+      ].join(" ");
+      return /(어법|문법|밑줄|틀린|고쳐|시제|수일치|분사|관계사|접속사|가정법|도치|병렬)/i.test(combined);
+    }
+
     function buildConceptPromptForItem(item) {
       const q = item.q;
       const subj = q.subject || "과목";
@@ -624,20 +635,37 @@
         };
       }
 
+      if (subj.indexOf("영어") !== -1) {
+        if (isEnglishGrammarQuestion(q)) {
+          return {
+            tag: "영어 · 문법 포인트",
+            question: focusOptText
+              ? "「" + focusOptText + "」에서 어디가 틀렸는지?"
+              : "문 「" + q.id + ". " + (q.stem || "") + "」에서 어디가 틀렸는지?"
+          };
+        }
+        return {
+          tag: "영어 · 단어/표현",
+          question: focusOptText
+            ? "「" + focusOptText + "」의 뜻과 쓰임은?"
+            : "문 「" + q.id + ". " + (q.stem || "") + "」의 핵심 단어 뜻과 쓰임은?"
+        };
+      }
+
       if (isLawSubject(subj)) {
         return {
-          tag: subj + " · 직상 개념",
+          tag: subj + " · 법적 근거",
           question: focusOptText
-            ? "「" + focusOptText + "」와 관련된 직상 개념은 무엇이고, 왜 그렇게 판단하는가? 이유는?"
-            : "문 「" + q.id + ". " + (q.stem || "") + "」의 직상 개념은 무엇이고, 성립·적용 이유는 무엇인가?"
+            ? "「" + focusOptText + "」와 관련해 왜 통보·판단할 수 있는지? 근거가 뭔지?"
+            : "문 「" + q.id + ". " + (q.stem || "") + "」에서 왜 통보·판단할 수 있는지? 근거가 뭔지?"
         };
       }
 
       return {
-        tag: subj + " · 핵심 개념",
+        tag: subj + " · 핵심 확인",
         question: focusOptText
-          ? "「" + focusOptText + "」와 관련된 핵심 개념에 부합하는가? 이유는?"
-          : "문 「" + q.id + ". " + (q.stem || "") + "」의 핵심 개념은 무엇이고, 이유는 무엇인가?"
+          ? "「" + focusOptText + "」와 관련된 핵심 내용은 무엇인가? 이유는?"
+          : "문 「" + q.id + ". " + (q.stem || "") + "」의 핵심 내용은 무엇인가? 이유는?"
       };
     }
 
@@ -721,7 +749,7 @@
         ta.rows = 2;
         ta.style.width = "100%";
         ta.style.resize = "vertical";
-        ta.placeholder = "생각해 본 이유나 개념을 메모해 보세요...";
+        ta.placeholder = "떠오른 답이나 근거를 짧게 메모해 보세요...";
         ta.value = savedEntry.myNote || "";
         ta.oninput = function(e) {
           drillAnswers[cur.id] = {
