@@ -1370,6 +1370,17 @@
         rounds = Array.isArray(data.rounds) ? data.rounds : [];
         vocabList = Array.isArray(data.vocab) ? data.vocab : [];
 
+        rounds.sort(function(a, b) {
+          const dateA = String((a && a.date) || "").trim();
+          const dateB = String((b && b.date) || "").trim();
+          if (dateA && dateB && dateA !== dateB) {
+            return dateB.localeCompare(dateA);
+          }
+          const roundA = String((a && a.round) || "").trim();
+          const roundB = String((b && b.round) || "").trim();
+          return roundB.localeCompare(roundA, "ko", { numeric: true });
+        });
+        
         const serverVocabState = (data && data.vocabState && typeof data.vocabState === "object")
           ? data.vocabState
           : {};
