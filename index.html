@@ -632,10 +632,10 @@
       }
       btn.disabled = false;
       if (hasUnsavedChanges) {
-        btn.textContent = "전체 저장 ●";
+        btn.textContent = "저장 ●";
         btn.classList.remove("clean");
       } else {
-        btn.textContent = "전체 저장";
+        btn.textContent = "저장";
         btn.classList.add("clean");
       }
     }
@@ -901,55 +901,6 @@
 
             examMap.set(lower, {
               word: dictEntry ? dictEntry.word : lower,
-              lower: lower,
-              meaning: effectiveMeaning,
-              hasCustom: hasCustom,
-              sourceTag: rKey + " · 문 " + q.id
-            });
-          });
-        });
-      });
-
-      return Array.from(examMap.values());
-    }
-
-      const examMap = new Map();
-
-      rounds.forEach(function(r, idx) {
-        const rKey = String(r.round || idx);
-        const qs = Array.isArray(r.questions) ? r.questions : [];
-        qs.forEach(function(q) {
-          if (String(q.subject || "").indexOf("영어") === -1) return;
-
-          const rawText = [
-            q.stem || "",
-            q.passage || "",
-            Array.isArray(q.options) ? q.options.join(" ") : ""
-          ].join(" ");
-
-          const matches = rawText.match(/[A-Za-z][A-Za-z'-]{2,}/g) || [];
-          matches.forEach(function(token) {
-            const clean = token.replace(/^['-]+|['-]+$/g, "");
-            const lower = clean.toLowerCase();
-            if (lower.length < 3 || stopWords.has(lower)) return;
-            if (examMap.has(lower)) return;
-
-            const dictEntry = dictByLower.get(lower);
-            const hasCustom = Object.prototype.hasOwnProperty.call(customMeanings, lower);
-            const inDict = Boolean(dictEntry && dictEntry.meaning);
-            const koDef = Object.prototype.hasOwnProperty.call(koDictCache, lower) ? koDictCache[lower] : "";
-
-            let effectiveMeaning = "";
-            if (hasCustom) {
-              effectiveMeaning = customMeanings[lower];
-            } else if (inDict) {
-              effectiveMeaning = dictEntry.meaning;
-            } else if (koDef) {
-              effectiveMeaning = koDef;
-            }
-
-            examMap.set(lower, {
-              word: dictEntry ? dictEntry.word : clean,
               lower: lower,
               meaning: effectiveMeaning,
               hasCustom: hasCustom,
