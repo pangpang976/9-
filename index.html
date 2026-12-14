@@ -33,7 +33,7 @@
       z-index: 20;
       background: var(--primary);
       color: #fff;
-      padding: 12px 16px;
+      padding: 12px 14px;
       display: flex;
       justify-content: space-between;
       align-items: center;
@@ -42,22 +42,35 @@
     .header-info { min-width: 0; }
     #titleText {
       font-weight: 700;
+      font-size: 0.96rem;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
     #statusText {
-      font-size: 0.78rem;
-      opacity: 0.75;
+      font-size: 0.76rem;
+      opacity: 0.82;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
     .header-actions {
       display: flex;
-      gap: 6px;
+      gap: 5px;
       align-items: center;
       flex-shrink: 0;
+    }
+    .save-all-btn {
+      background: #f59e0b;
+      color: #1e293b;
+      border: 1px solid #d97706;
+      font-weight: 800;
+    }
+    .save-all-btn.clean {
+      background: #ffffff;
+      color: var(--primary);
+      border-color: #cbd5e1;
+      font-weight: 700;
     }
     .wrap {
       max-width: 840px;
@@ -474,8 +487,9 @@
       <div id="statusText">Google Drive 연결 중...</div>
     </div>
     <div class="header-actions">
-      <button class="btn" id="syncBtn" type="button" style="padding:5px 9px; font-size:0.78rem;">동기화</button>
-      <button class="btn" id="apiKeyBtn" type="button" style="padding:5px 9px; font-size:0.78rem;">질문 API 설정</button>
+      <button class="btn save-all-btn clean" id="saveAllBtn" type="button" style="padding:5px 9px; font-size:0.78rem;">전체 저장</button>
+      <button class="btn" id="syncBtn" type="button" style="padding:5px 9px; font-size:0.78rem;">불러오기</button>
+      <button class="btn" id="apiKeyBtn" type="button" style="padding:5px 9px; font-size:0.78rem;">API</button>
     </div>
   </header>
 
@@ -565,13 +579,13 @@
   </div>
 
   <script>
-    const API_URL = "https://script.google.com/macros/s/AKfycby-tuQf1KFNWYkiebYUvCEO9TOCFha6XXL6zVU42eYN9W1VsSQJ6OCnoPpoixypH4C7Gw/exec";
-    const STORE_KEY = "labor9_exam_v29";
+    const API_URL = "https://script.google.com/macros/s/AKfycbwLf5eoOW12WrnpFtwwYUioXHNJ8kGeUjkWw1O-ZVRBwFTO4kIEYZP6RuChMW6UaQZkKg/exec";
+    const STORE_KEY = "labor9_exam_v30";
     const ASK_KEY_STORAGE = "labor9_ask_gemini_key";
-    const DRILL_STATE_KEY = "labor9_morning_drill_v14";
-    const VOCAB_MASTERY_KEY = "labor9_vocab_mastery_v9";
-    const CUSTOM_MEANINGS_KEY = "labor9_custom_vocab_meanings_v8";
-    const KO_DICT_CACHE_KEY = "labor9_ko_dict_cache_v5";
+    const DRILL_STATE_KEY = "labor9_morning_drill_v15";
+    const VOCAB_MASTERY_KEY = "labor9_vocab_mastery_v10";
+    const CUSTOM_MEANINGS_KEY = "labor9_custom_vocab_meanings_v9";
+    const KO_DICT_CACHE_KEY = "labor9_ko_dict_cache_v6";
 
     let rounds = [];
     let vocabList = [];
@@ -586,9 +600,6 @@
     let customMeanings = {};
     let koDictCache = {};
     let fetchingKoWords = new Set();
-    let vocabClickCountSinceSave = 0;
-    let vocabDirty = false;
-    let vocabSaveStatusText = "";
 
     let rIdx = 0;
     let activeTab = "SOLVE";
@@ -600,11 +611,9 @@
     let loaded = false;
     let records = {};
     let pendingForceGrade = false;
-    let saveCbSeq = 0;
-    let saveTimer = null;
-    let pendingSaveKey = null;
-    let pendingSaveRec = null;
     let drillAnswers = {};
+    let hasUnsavedChanges = false;
+    let isSavingAll = false;
 
     try { records = JSON.parse(localStorage.getItem(STORE_KEY) || "{}"); } catch (e) { records = {}; }
     try { drillAnswers = JSON.parse(localStorage.getItem(DRILL_STATE_KEY) || "{}"); } catch (e) { drillAnswers = {}; }
@@ -612,16 +621,46 @@
     try { customMeanings = JSON.parse(localStorage.getItem(CUSTOM_MEANINGS_KEY) || "{}"); } catch (e) { customMeanings = {}; }
     try { koDictCache = JSON.parse(localStorage.getItem(KO_DICT_CACHE_KEY) || "{}"); } catch (e) { koDictCache = {}; }
 
-    async function flushVocabStateToServer(manualTrigger) {
-      const payloadObj = {
-        mastery: vocabMastery,
-        customMeanings: customMeanings
-      };
-
-      vocabSaveStatusText = manualTrigger ? "서버 저장 중..." : "10건 누적 자동 저장 중...";
-      if (activeTab === "REVIEW" && subFilter === "영어" && engSubMode === "VOCAB") {
-        render();
+    function updateSaveAllButtonUI() {
+      const btn = document.getElementById("saveAllBtn");
+      if (!btn) return;
+      if (isSavingAll) {
+        btn.disabled = true;
+        btn.textContent = "저장 중...";
+        btn.classList.remove("clean");
+        return;
       }
+      btn.disabled = false;
+      if (hasUnsavedChanges) {
+        btn.textContent = "전체 저장 ●";
+        btn.classList.remove("clean");
+      } else {
+        btn.textContent = "전체 저장";
+        btn.classList.add("clean");
+      }
+    }
+
+    function markDirty() {
+      hasUnsavedChanges = true;
+      updateSaveAllButtonUI();
+    }
+
+    async function saveEverythingToServer() {
+      if (isSavingAll) return;
+      isSavingAll = true;
+      updateSaveAllButtonUI();
+
+      const statusEl = document.getElementById("statusText");
+      if (statusEl) statusEl.textContent = "모든 학습 기록 서버 저장 중...";
+
+      const fullPayload = {
+        records: records,
+        vocabState: {
+          mastery: vocabMastery,
+          customMeanings: customMeanings
+        },
+        drillState: drillAnswers
+      };
 
       try {
         await fetch(API_URL, {
@@ -629,40 +668,32 @@
           mode: "no-cors",
           headers: { "Content-Type": "text/plain;charset=utf-8" },
           body: JSON.stringify({
-            action: "saveVocabState",
-            payload: payloadObj
+            action: "saveAllState",
+            payload: fullPayload
           })
         });
-        vocabClickCountSinceSave = 0;
-        vocabDirty = false;
-        vocabSaveStatusText = "서버 저장 완료";
+        hasUnsavedChanges = false;
+        if (statusEl && loaded) {
+          statusEl.textContent = "전체 저장 완료 · " + rounds.length + "회차 · 사전 " + vocabList.length + "개";
+        }
       } catch (e) {
-        vocabSaveStatusText = "로컬 저장됨(오프라인/재시도 필요)";
-      }
-
-      if (activeTab === "REVIEW" && subFilter === "영어" && engSubMode === "VOCAB") {
-        render();
-      }
-    }
-
-    function recordVocabActionAndMaybeAutoSave() {
-      vocabDirty = true;
-      vocabClickCountSinceSave += 1;
-      if (vocabClickCountSinceSave >= 10) {
-        flushVocabStateToServer(false);
-      } else {
-        vocabSaveStatusText = "저장 대기 " + vocabClickCountSinceSave + "/10회";
+        if (statusEl && loaded) {
+          statusEl.textContent = "저장 실패(네트워크 확인 후 다시 눌러주세요)";
+        }
+      } finally {
+        isSavingAll = false;
+        updateSaveAllButtonUI();
       }
     }
 
     function saveVocabMastery() {
       try { localStorage.setItem(VOCAB_MASTERY_KEY, JSON.stringify(vocabMastery)); } catch (e) {}
-      recordVocabActionAndMaybeAutoSave();
+      markDirty();
     }
 
     function saveCustomMeanings() {
       try { localStorage.setItem(CUSTOM_MEANINGS_KEY, JSON.stringify(customMeanings)); } catch (e) {}
-      recordVocabActionAndMaybeAutoSave();
+      markDirty();
     }
 
     function saveKoDictCache() {
@@ -671,6 +702,7 @@
 
     function saveDrillAnswers() {
       try { localStorage.setItem(DRILL_STATE_KEY, JSON.stringify(drillAnswers)); } catch (e) {}
+      markDirty();
     }
 
     function normalizeRecord(recObj) {
@@ -709,103 +741,11 @@
       return l;
     }
 
-    function flushRoundRecordToServer(rKey, cleanRec) {
-      const statusEl = document.getElementById("statusText");
-      if (statusEl) statusEl.textContent = rKey + " 서버 저장 중...";
-
-      const compactPayload = {
-        ans: cleanRec.ans,
-        optMarks: cleanRec.optMarks,
-        singleGraded: cleanRec.singleGraded,
-        graded: cleanRec.graded
-      };
-
-      const encodedPayload = encodeURIComponent(JSON.stringify(compactPayload));
-      if (encodedPayload.length > 6500) {
-        if (statusEl && loaded) {
-          statusEl.textContent = "연동 완료 · " + rounds.length + "회차 · 사전 " + vocabList.length + "개 (로컬 저장됨)";
-        }
-        return;
-      }
-
-      const cbName = "onRecordSaved_" + (++saveCbSeq) + "_" + Date.now();
-      const scriptEl = document.createElement("script");
-      let finished = false;
-
-      const timeout = setTimeout(function() {
-        if (finished) return;
-        finished = true;
-        cleanup();
-        if (statusEl && loaded) {
-          statusEl.textContent = "연동 완료 · " + rounds.length + "회차 · 사전 " + vocabList.length + "개 (응답 지연)";
-        }
-      }, 9000);
-
-      function cleanup() {
-        clearTimeout(timeout);
-        try { delete window[cbName]; } catch (e) { window[cbName] = undefined; }
-        if (scriptEl && scriptEl.parentNode) scriptEl.parentNode.removeChild(scriptEl);
-      }
-
-      window[cbName] = function(res) {
-        if (finished) return;
-        finished = true;
-        cleanup();
-        if (!statusEl || !loaded) return;
-        if (res && res.ok === true) {
-          statusEl.textContent = "연동 완료 · " + rounds.length + "회차 · 사전 " + vocabList.length + "개 (서버 저장됨)";
-        } else {
-          const reason = (res && res.error) ? res.error : "응답 형식 불일치";
-          statusEl.textContent = "저장 오류: " + reason;
-        }
-      };
-
-      scriptEl.onerror = function() {
-        if (finished) return;
-        finished = true;
-        cleanup();
-        if (statusEl && loaded) {
-          statusEl.textContent = "서버 저장 실패: 네트워크/스크립트 오류";
-        }
-      };
-
-      scriptEl.src =
-        API_URL +
-        (API_URL.indexOf("?") === -1 ? "?" : "&") +
-        "action=saveRoundRecord" +
-        "&round=" + encodeURIComponent(rKey) +
-        "&payload=" + encodedPayload +
-        "&callback=" + encodeURIComponent(cbName) +
-        "&_=" + Date.now();
-
-      document.body.appendChild(scriptEl);
-    }
-
-    function saveRoundRecord(rKey, roundRec, immediate) {
+    function saveRoundRecordLocalOnly(rKey, roundRec) {
       const cleanRec = normalizeRecord(roundRec);
       records[rKey] = cleanRec;
       try { localStorage.setItem(STORE_KEY, JSON.stringify(records)); } catch (e) {}
-
-      pendingSaveKey = rKey;
-      pendingSaveRec = cleanRec;
-
-      if (saveTimer) clearTimeout(saveTimer);
-      if (immediate) {
-        pendingSaveKey = null;
-        pendingSaveRec = null;
-        flushRoundRecordToServer(rKey, cleanRec);
-        return;
-      }
-
-      saveTimer = setTimeout(function() {
-        const k = pendingSaveKey;
-        const recToSend = pendingSaveRec;
-        pendingSaveKey = null;
-        pendingSaveRec = null;
-        if (k && recToSend) {
-          flushRoundRecordToServer(k, recToSend);
-        }
-      }, 120);
+      markDirty();
     }
 
     function getRec(rKey) {
@@ -1005,21 +945,9 @@
       const countSpan = document.createElement("span");
       countSpan.className = "vocab-count";
       countSpan.textContent =
-        "미분류 " + unseenCount + " · 모르는 단어 " + unknownCount + " · 아는 단어 " + knownCount +
-        (vocabSaveStatusText ? " · " + vocabSaveStatusText : "");
-
-      const saveVocabBtn = document.createElement("button");
-      saveVocabBtn.type = "button";
-      saveVocabBtn.className = "btn primary";
-      saveVocabBtn.style.padding = "6px 11px";
-      saveVocabBtn.style.fontSize = "0.82rem";
-      saveVocabBtn.textContent = "단어장 저장";
-      saveVocabBtn.onclick = function() {
-        flushVocabStateToServer(true);
-      };
+        "미분류 " + unseenCount + " · 모르는 단어 " + unknownCount + " · 아는 단어 " + knownCount;
 
       toolbar.appendChild(countSpan);
-      toolbar.appendChild(saveVocabBtn);
       container.appendChild(toolbar);
 
       const vocabNavBottom = document.getElementById("vocabNavBottom");
@@ -1452,9 +1380,15 @@
         vocabMastery = Object.assign({}, vocabMastery, serverMastery);
         customMeanings = Object.assign({}, customMeanings, serverCustom);
 
+        const serverDrillState = (data && data.drillState && typeof data.drillState === "object")
+          ? data.drillState
+          : {};
+        drillAnswers = Object.assign({}, drillAnswers, serverDrillState);
+
         try {
           localStorage.setItem(VOCAB_MASTERY_KEY, JSON.stringify(vocabMastery));
           localStorage.setItem(CUSTOM_MEANINGS_KEY, JSON.stringify(customMeanings));
+          localStorage.setItem(DRILL_STATE_KEY, JSON.stringify(drillAnswers));
         } catch (e) {}
 
         rounds.forEach(function(r, idx) {
@@ -1565,7 +1499,7 @@
         if (singleMode) rec.singleGraded[qId] = true;
       }
 
-      saveRoundRecord(rKey, rec, false);
+      saveRoundRecordLocalOnly(rKey, rec);
       render();
     }
 
@@ -1581,7 +1515,7 @@
         if (!rec.optMarks[qId]) rec.optMarks[qId] = {};
         if (rec.optMarks[qId][oIdx] === nextMark) delete rec.optMarks[qId][oIdx];
         else rec.optMarks[qId][oIdx] = nextMark;
-        saveRoundRecord(rKey, rec, false);
+        saveRoundRecordLocalOnly(rKey, rec);
         render();
         return true;
       }
@@ -1933,7 +1867,7 @@
               if (navigator.clipboard && navigator.clipboard.writeText) {
                 navigator.clipboard.writeText(fullPrompt).catch(function() {});
               }
-              alert("질문 API 키가 없어 프롬프트를 복사했습니다. 상단 '질문 API 설정'에 키를 넣으면 바로 답변을 받을 수 있습니다.");
+              alert("질문 API 키가 없어 프롬프트를 복사했습니다. 상단 'API' 버튼에 키를 넣으면 바로 답변을 받을 수 있습니다.");
               return;
             }
 
@@ -1944,7 +1878,7 @@
               const answerText = await askGeminiAboutQuestion(savedKey, fullPrompt);
               qaList.push({ q: questionText, a: answerText });
               rec.qa[q.id] = qaList;
-              saveRoundRecord(rKey, rec, false);
+              saveRoundRecordLocalOnly(rKey, rec);
               askInput.value = "";
               paintQaHistory();
             } catch (err) {
@@ -1965,7 +1899,7 @@
 
     function executeGradeAll(rKey, rec) {
       rec.graded = true;
-      saveRoundRecord(rKey, rec, true);
+      saveRoundRecordLocalOnly(rKey, rec);
       render();
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
@@ -2125,13 +2059,19 @@
       const rKey = String(r.round || rIdx);
       const emptyRec = normalizeRecord({});
       singleIdx = 0;
-      saveRoundRecord(rKey, emptyRec, true);
+      saveRoundRecordLocalOnly(rKey, emptyRec);
       render();
     };
 
-    document.getElementById("syncBtn").onclick = async function() {
-      if (vocabDirty) {
-        await flushVocabStateToServer(true);
+    document.getElementById("saveAllBtn").onclick = function() {
+      saveEverythingToServer();
+    };
+
+    document.getElementById("syncBtn").onclick = function() {
+      if (hasUnsavedChanges) {
+        if (!confirm("아직 '전체 저장'을 누르지 않은 변경사항이 있습니다. 서버에서 다시 불러올까요?")) {
+          return;
+        }
       }
       location.reload();
     };
