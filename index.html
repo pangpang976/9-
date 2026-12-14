@@ -2114,3 +2114,12 @@
   </script>
 </body>
 </html>
+const seenWords = new Set();
+
+for (const item of rawList) {
+  const key = String(item.word || "").trim().toLowerCase();
+  if (!key || seenWords.has(key)) continue;
+  seenWords.add(key);
+
+  // 여기에 중복이 걸러진 단어 카드/항목 추가 로직 작성
+}
