@@ -565,13 +565,13 @@
   </div>
 
   <script>
-    const API_URL = "https://script.google.com/macros/s/AKfycbyo3iq5vkpkYN4XGR9x0i-1rA_YhfXD-f5E9voh1tawod4UNHOvXYpFiz5T5CKY1SHW6A/exec";
-    const STORE_KEY = "labor9_exam_v28";
+    const API_URL = "https://script.google.com/macros/s/AKfycby-tuQf1KFNWYkiebYUvCEO9TOCFha6XXL6zVU42eYN9W1VsSQJ6OCnoPpoixypH4C7Gw/exec";
+    const STORE_KEY = "labor9_exam_v29";
     const ASK_KEY_STORAGE = "labor9_ask_gemini_key";
-    const DRILL_STATE_KEY = "labor9_morning_drill_v13";
-    const VOCAB_MASTERY_KEY = "labor9_vocab_mastery_v8";
-    const CUSTOM_MEANINGS_KEY = "labor9_custom_vocab_meanings_v7";
-    const KO_DICT_CACHE_KEY = "labor9_ko_dict_cache_v4";
+    const DRILL_STATE_KEY = "labor9_morning_drill_v14";
+    const VOCAB_MASTERY_KEY = "labor9_vocab_mastery_v9";
+    const CUSTOM_MEANINGS_KEY = "labor9_custom_vocab_meanings_v8";
+    const KO_DICT_CACHE_KEY = "labor9_ko_dict_cache_v5";
 
     let rounds = [];
     let vocabList = [];
@@ -586,6 +586,9 @@
     let customMeanings = {};
     let koDictCache = {};
     let fetchingKoWords = new Set();
+    let vocabClickCountSinceSave = 0;
+    let vocabDirty = false;
+    let vocabSaveStatusText = "";
 
     let rIdx = 0;
     let activeTab = "SOLVE";
@@ -601,7 +604,6 @@
     let saveTimer = null;
     let pendingSaveKey = null;
     let pendingSaveRec = null;
-    let vocabSaveTimer = null;
     let drillAnswers = {};
 
     try { records = JSON.parse(localStorage.getItem(STORE_KEY) || "{}"); } catch (e) { records = {}; }
@@ -610,69 +612,57 @@
     try { customMeanings = JSON.parse(localStorage.getItem(CUSTOM_MEANINGS_KEY) || "{}"); } catch (e) { customMeanings = {}; }
     try { koDictCache = JSON.parse(localStorage.getItem(KO_DICT_CACHE_KEY) || "{}"); } catch (e) { koDictCache = {}; }
 
-    function flushVocabStateToServer() {
+    async function flushVocabStateToServer(manualTrigger) {
       const payloadObj = {
         mastery: vocabMastery,
         customMeanings: customMeanings
       };
-      const encodedPayload = encodeURIComponent(JSON.stringify(payloadObj));
-      if (encodedPayload.length > 6500) return;
 
-      const cbName = "onVocabSaved_" + (++saveCbSeq) + "_" + Date.now();
-      const scriptEl = document.createElement("script");
-      let finished = false;
-
-      const timeout = setTimeout(function() {
-        if (finished) return;
-        finished = true;
-        cleanup();
-      }, 9000);
-
-      function cleanup() {
-        clearTimeout(timeout);
-        try { delete window[cbName]; } catch (e) { window[cbName] = undefined; }
-        if (scriptEl && scriptEl.parentNode) scriptEl.parentNode.removeChild(scriptEl);
+      vocabSaveStatusText = manualTrigger ? "서버 저장 중..." : "10건 누적 자동 저장 중...";
+      if (activeTab === "REVIEW" && subFilter === "영어" && engSubMode === "VOCAB") {
+        render();
       }
 
-      window[cbName] = function() {
-        if (finished) return;
-        finished = true;
-        cleanup();
-      };
+      try {
+        await fetch(API_URL, {
+          method: "POST",
+          mode: "no-cors",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({
+            action: "saveVocabState",
+            payload: payloadObj
+          })
+        });
+        vocabClickCountSinceSave = 0;
+        vocabDirty = false;
+        vocabSaveStatusText = "서버 저장 완료";
+      } catch (e) {
+        vocabSaveStatusText = "로컬 저장됨(오프라인/재시도 필요)";
+      }
 
-      scriptEl.onerror = function() {
-        if (finished) return;
-        finished = true;
-        cleanup();
-      };
-
-      scriptEl.src =
-        API_URL +
-        (API_URL.indexOf("?") === -1 ? "?" : "&") +
-        "action=saveVocabState" +
-        "&payload=" + encodedPayload +
-        "&callback=" + encodeURIComponent(cbName) +
-        "&_=" + Date.now();
-
-      document.body.appendChild(scriptEl);
+      if (activeTab === "REVIEW" && subFilter === "영어" && engSubMode === "VOCAB") {
+        render();
+      }
     }
 
-    function scheduleVocabStateSave() {
-      if (vocabSaveTimer) clearTimeout(vocabSaveTimer);
-      vocabSaveTimer = setTimeout(function() {
-        vocabSaveTimer = null;
-        flushVocabStateToServer();
-      }, 150);
+    function recordVocabActionAndMaybeAutoSave() {
+      vocabDirty = true;
+      vocabClickCountSinceSave += 1;
+      if (vocabClickCountSinceSave >= 10) {
+        flushVocabStateToServer(false);
+      } else {
+        vocabSaveStatusText = "저장 대기 " + vocabClickCountSinceSave + "/10회";
+      }
     }
 
     function saveVocabMastery() {
       try { localStorage.setItem(VOCAB_MASTERY_KEY, JSON.stringify(vocabMastery)); } catch (e) {}
-      scheduleVocabStateSave();
+      recordVocabActionAndMaybeAutoSave();
     }
 
     function saveCustomMeanings() {
       try { localStorage.setItem(CUSTOM_MEANINGS_KEY, JSON.stringify(customMeanings)); } catch (e) {}
-      scheduleVocabStateSave();
+      recordVocabActionAndMaybeAutoSave();
     }
 
     function saveKoDictCache() {
@@ -1015,9 +1005,21 @@
       const countSpan = document.createElement("span");
       countSpan.className = "vocab-count";
       countSpan.textContent =
-        "미분류 " + unseenCount + " · 모르는 단어 " + unknownCount + " · 아는 단어 " + knownCount;
+        "미분류 " + unseenCount + " · 모르는 단어 " + unknownCount + " · 아는 단어 " + knownCount +
+        (vocabSaveStatusText ? " · " + vocabSaveStatusText : "");
+
+      const saveVocabBtn = document.createElement("button");
+      saveVocabBtn.type = "button";
+      saveVocabBtn.className = "btn primary";
+      saveVocabBtn.style.padding = "6px 11px";
+      saveVocabBtn.style.fontSize = "0.82rem";
+      saveVocabBtn.textContent = "단어장 저장";
+      saveVocabBtn.onclick = function() {
+        flushVocabStateToServer(true);
+      };
 
       toolbar.appendChild(countSpan);
+      toolbar.appendChild(saveVocabBtn);
       container.appendChild(toolbar);
 
       const vocabNavBottom = document.getElementById("vocabNavBottom");
@@ -1437,7 +1439,6 @@
         rounds = Array.isArray(data.rounds) ? data.rounds : [];
         vocabList = Array.isArray(data.vocab) ? data.vocab : [];
 
-        // 서버 단어장 알아요/몰라요 및 직접 수정 뜻 병합 (서버 우선)
         const serverVocabState = (data && data.vocabState && typeof data.vocabState === "object")
           ? data.vocabState
           : {};
@@ -1448,16 +1449,8 @@
           ? serverVocabState.customMeanings
           : {};
 
-        if (Object.keys(serverMastery).length > 0) {
-          vocabMastery = Object.assign({}, serverMastery);
-        } else {
-          vocabMastery = Object.assign({}, vocabMastery);
-        }
-        if (Object.keys(serverCustom).length > 0) {
-          customMeanings = Object.assign({}, serverCustom);
-        } else {
-          customMeanings = Object.assign({}, customMeanings);
-        }
+        vocabMastery = Object.assign({}, vocabMastery, serverMastery);
+        customMeanings = Object.assign({}, customMeanings, serverCustom);
 
         try {
           localStorage.setItem(VOCAB_MASTERY_KEY, JSON.stringify(vocabMastery));
@@ -2136,7 +2129,10 @@
       render();
     };
 
-    document.getElementById("syncBtn").onclick = function() {
+    document.getElementById("syncBtn").onclick = async function() {
+      if (vocabDirty) {
+        await flushVocabStateToServer(true);
+      }
       location.reload();
     };
 
