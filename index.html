@@ -60,6 +60,7 @@
       font-size: 0.85rem;
       font-weight: 700;
       cursor: pointer;
+      white-space: nowrap;
     }
 
     .h-btn:hover {
@@ -75,7 +76,7 @@
     .wrap {
       max-width: 840px;
       margin: 14px auto 92px;
-      padding: 0 14px;
+      padding: 0 12px;
     }
 
     .tabs {
@@ -94,6 +95,7 @@
       font-weight: 700;
       font-size: 0.92rem;
       cursor: pointer;
+      white-space: nowrap;
     }
 
     .tab-btn.active {
@@ -104,10 +106,11 @@
 
     .bar {
       display: flex;
-      gap: 8px;
+      gap: 6px;
       flex-wrap: wrap;
       align-items: center;
-      margin-bottom: 12px;
+      margin-bottom: 10px;
+      width: 100%;
     }
 
     select, .chip, .btn, .mini-btn {
@@ -115,21 +118,27 @@
       border: 1px solid #cbd5e1;
       background: var(--card);
       color: var(--text);
-      padding: 7px 12px;
-      font-size: 0.9rem;
+      padding: 6px 10px;
+      font-size: 0.84rem;
       font-weight: 600;
       cursor: pointer;
+      white-space: nowrap;
+      max-width: 100%;
     }
 
     .mini-btn {
-      padding: 5px 10px;
-      font-size: 0.82rem;
+      padding: 5px 9px;
+      font-size: 0.8rem;
     }
 
     .chip.active, .btn.primary, .mini-btn.active {
       background: var(--primary);
       color: #fff;
       border-color: var(--primary);
+    }
+
+    #vocabSingleBtn {
+      margin-left: auto;
     }
 
     .card {
@@ -413,17 +422,16 @@
 
       <div id="vocabFilterBar" style="display:none;">
         <div class="bar">
-          <button class="chip active" data-vfilter="unclassified" type="button">미분류</button>
+          <button class="chip active" data-vfilter="unclassified_all" type="button">미분류 · 전체</button>
           <button class="chip" data-vfilter="unknown" type="button">모르는 단어</button>
           <button class="chip" data-vfilter="known" type="button">아는 단어</button>
-          <button class="chip" data-vfilter="all" type="button">전체</button>
           <button class="chip" id="vocabSingleBtn" type="button">한단어씩</button>
         </div>
       </div>
 
       <div id="itemReviewBar" class="bar">
         <button class="chip active" id="revWrongBtn" type="button">오답 문항</button>
-        <button class="chip" id="revNoteBtn" type="button">복습질문 메모 있는 문항</button>
+        <button class="chip" id="revNoteBtn" type="button">복습질문</button>
       </div>
     </div>
 
@@ -460,7 +468,7 @@
     let customMeanings = {};
     let baseVocabMap = {};
     let vocabLoaded = false;
-    let vocabFilter = "unclassified";
+    let vocabFilter = "unclassified_all";
     let vocabSingleMode = false;
     let vocabSingleIndex = 0;
     let vocabRevealedMap = {};
@@ -872,12 +880,25 @@
 
     function getFilteredVocabList() {
       const allWords = collectQuestionWords();
-      return allWords.filter(function(item) {
+      if (vocabFilter === "unknown") {
+        return allWords.filter(function(item) {
+          return vocabMastery[item.lower] === "unknown";
+        });
+      }
+      if (vocabFilter === "known") {
+        return allWords.filter(function(item) {
+          return vocabMastery[item.lower] === "known";
+        });
+      }
+      // "unclassified_all": 미분류 단어를 맨 앞에 두고 뒤이어 전체 단어를 보여줌
+      const rankOf = function(item) {
         const st = vocabMastery[item.lower] || "";
-        if (vocabFilter === "unclassified") return !st;
-        if (vocabFilter === "unknown") return st === "unknown";
-        if (vocabFilter === "known") return st === "known";
-        return true;
+        if (!st) return 0;
+        if (st === "unknown") return 1;
+        return 2;
+      };
+      return allWords.slice().sort(function(a, b) {
+        return rankOf(a) - rankOf(b);
       });
     }
 
