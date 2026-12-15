@@ -406,26 +406,11 @@
       </div>
     </div>
 
-    <div id="reviewControls" style="display:none;">
-      <div class="bar" id="revSubBar">
-        <button class="chip active" data-rsub="ALL" type="button">전체</button>
-        <button class="chip" data-rsub="국어" type="button">국어</button>
-        <button class="chip" data-rsub="영어" type="button">영어</button>
-        <button class="chip" data-rsub="노동법개론" type="button">노동법개론</button>
-        <button class="chip" data-rsub="행정법총론" type="button">행정법총론</button>
-      </div>
-
-      <div id="engReviewBar" class="bar" style="display:none;">
-        <button class="chip active" id="engModeWordBtn" type="button">단어장</button>
-        <button class="chip" id="engModeItemBtn" type="button">어휘·문항</button>
-      </div>
-
-      <div id="vocabFilterBar" style="display:none;">
+                <div id="vocabFilterBar" style="display:none;">
         <div class="bar">
-          <button class="chip active" data-vfilter="unclassified" type="button">미분류</button>
+          <button class="chip active" data-vfilter="unclassified_all" type="button">미분류 · 전체</button>
           <button class="chip" data-vfilter="unknown" type="button">모르는 단어</button>
           <button class="chip" data-vfilter="known" type="button">아는 단어</button>
-          <button class="chip" data-vfilter="all" type="button">전체</button>
           <button class="chip" id="vocabSingleBtn" type="button">한단어씩</button>
         </div>
       </div>
@@ -470,7 +455,7 @@
     let customMeanings = {};
     let baseVocabMap = {};
     let vocabLoaded = false;
-    let vocabFilter = "unclassified";
+    let vocabFilter = "unclassified_all";
     let vocabSingleMode = false;
     let vocabSingleIndex = 0;
     let vocabRevealedMap = {};
@@ -839,7 +824,7 @@
       render();
     }
 
-    function collectQuestionWords() {
+        function collectQuestionWords() {
       const stopWords = new Set([
         "the", "and", "for", "that", "with", "this", "from", "have", "has", "had",
         "are", "was", "were", "been", "being", "will", "would", "could", "should",
@@ -880,8 +865,43 @@
           });
         });
       });
+
+      if (seen.size === 0 && Object.keys(baseVocabMap).length > 0) {
+        Object.keys(baseVocabMap).forEach(function(lower) {
+          seen.set(lower, {
+            lower: lower,
+            word: lower,
+            meaning: customMeanings[lower] || baseVocabMap[lower] || "",
+            source: "단어장"
+          });
+        });
+      }
+
       return Array.from(seen.values());
     }
+
+    function getFilteredVocabList() {
+      const allWords = collectQuestionWords();
+      if (vocabFilter === "unknown") {
+        return allWords.filter(function(item) {
+          return vocabMastery[item.lower] === "unknown";
+        });
+      }
+      if (vocabFilter === "known") {
+        return allWords.filter(function(item) {
+          return vocabMastery[item.lower] === "known";
+        });
+      }
+
+      const unclassified = allWords.filter(function(item) {
+        return !vocabMastery[item.lower];
+      });
+      const classified = allWords.filter(function(item) {
+        return Boolean(vocabMastery[item.lower]);
+      });
+      return unclassified.concat(classified);
+    }
+
 
     function getFilteredVocabList() {
       const allWords = collectQuestionWords();
@@ -958,9 +978,9 @@
       render();
     }
 
-    function setVocabStatus(lower, statusVal) {
-      const prevList = getFilteredVocabList();
-      const removedIdx = prevList.findIndex(function(item) {
+        function setVocabStatus(lower, statusVal) {
+      const beforeList = getFilteredVocabList();
+      const curIdx = beforeList.findIndex(function(item) {
         return item.lower === lower;
       });
 
@@ -970,12 +990,11 @@
         delete vocabMastery[lower];
       }
 
-      const nextList = getFilteredVocabList();
-      if (vocabFilter === "unclassified" && removedIdx !== -1 && nextList.length > 0) {
-        // 미분류에서 현재 단어가 빠졌으므로 같은 인덱스(다음 단어)가 자연스럽게 오도록 유지
-        vocabSingleIndex = Math.min(removedIdx, nextList.length - 1);
-      } else if (vocabSingleIndex >= nextList.length) {
-        vocabSingleIndex = Math.max(0, nextList.length - 1);
+      const afterList = getFilteredVocabList();
+      if (curIdx !== -1 && afterList.length > 0) {
+        vocabSingleIndex = Math.min(curIdx, afterList.length - 1);
+      } else if (vocabSingleIndex >= afterList.length) {
+        vocabSingleIndex = Math.max(0, afterList.length - 1);
       }
 
       saveLocalOnly();
@@ -990,6 +1009,7 @@
       }
       render();
     }
+
 
     function renderQuestionCard(q, rKey, rec, showRoundBadge) {
       const isHidden = hideAllQuestions || Boolean(hiddenMap[rKey + "_" + q.id]);
