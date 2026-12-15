@@ -959,12 +959,25 @@
     }
 
     function setVocabStatus(lower, statusVal) {
+      const prevList = getFilteredVocabList();
+      const removedIdx = prevList.findIndex(function(item) {
+        return item.lower === lower;
+      });
+
       if (statusVal) {
         vocabMastery[lower] = statusVal;
       } else {
         delete vocabMastery[lower];
       }
-      vocabSingleIndex = 0;
+
+      const nextList = getFilteredVocabList();
+      if (vocabFilter === "unclassified" && removedIdx !== -1 && nextList.length > 0) {
+        // 미분류에서 현재 단어가 빠졌으므로 같은 인덱스(다음 단어)가 자연스럽게 오도록 유지
+        vocabSingleIndex = Math.min(removedIdx, nextList.length - 1);
+      } else if (vocabSingleIndex >= nextList.length) {
+        vocabSingleIndex = Math.max(0, nextList.length - 1);
+      }
+
       saveLocalOnly();
       setDirty(true);
       vocabClassifyCount += 1;
