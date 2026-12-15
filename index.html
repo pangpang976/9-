@@ -74,7 +74,7 @@
 
     .wrap {
       max-width: 840px;
-      margin: 14px auto 96px;
+      margin: 14px auto 92px;
       padding: 0 14px;
     }
 
@@ -256,18 +256,13 @@
       color: var(--muted);
     }
 
-    .nav-bottom {
+    .single-nav-bottom {
       display: flex;
       justify-content: space-between;
       align-items: center;
       gap: 8px;
-      margin-top: 8px;
-      margin-bottom: 14px;
-    }
-
-    .nav-pos {
-      font-weight: 700;
-      font-size: 0.92rem;
+      margin-top: 12px;
+      margin-bottom: 16px;
     }
 
     .vocab-word-hero {
@@ -434,18 +429,6 @@
 
     <div id="scoreBox" class="card" style="display:none;"></div>
     <div id="viewContainer"></div>
-
-    <div id="singleNavBottom" class="nav-bottom" style="display:none;">
-      <button class="btn" id="prevQBtn" type="button" onclick="moveSingle(-1)">◀ 이전 문제</button>
-      <span class="nav-pos" id="singlePosText">1 / 1</span>
-      <button class="btn primary" id="nextQBtn" type="button" onclick="moveSingle(1)">다음 문제 ▶</button>
-    </div>
-
-    <div id="vocabNavBottom" class="nav-bottom" style="display:none;">
-      <button class="btn" id="prevVocabBtn" type="button" onclick="moveVocabSingle(-1)">◀ 이전 단어</button>
-      <span class="nav-pos" id="vocabPosText">1 / 1</span>
-      <button class="btn primary" id="nextVocabBtn" type="button" onclick="moveVocabSingle(1)">다음 단어 ▶</button>
-    </div>
   </div>
 
   <div class="foot" id="solveFoot">
@@ -455,7 +438,7 @@
 
   <script>
     const API_URL = "https://script.google.com/macros/s/AKfycbwLf5eoOW12WrnpFtwwYUioXHNJ8kGeUjkWw1O-ZVRBwFTO4kIEYZP6RuChMW6UaQZkKg/exec";
-    const STORE_KEY = "labor9_full_v2";
+    const STORE_KEY = "labor9_full_v1";
 
     let roundsMetaCache = [];
     let roundCacheMap = {};
@@ -585,13 +568,7 @@
       });
     }
 
-    function hideBottomNavs() {
-      document.getElementById("singleNavBottom").style.display = "none";
-      document.getElementById("vocabNavBottom").style.display = "none";
-    }
-
     function showLoading(msg, retryName) {
-      hideBottomNavs();
       document.getElementById("statusText").textContent = "불러오는 중...";
       document.getElementById("viewContainer").innerHTML =
         '<div class="card loading-card">' +
@@ -602,7 +579,6 @@
     }
 
     function showError(msg) {
-      hideBottomNavs();
       document.getElementById("statusText").textContent = "연결 오류";
       const retryAction = window.__retryFnName === "vocab"
         ? "loadVocabData(true)"
@@ -975,3 +951,373 @@
 
     function renderQuestionCard(q, rKey, rec, showRoundBadge) {
       const isHidden = hideAllQuestions || Boolean(hiddenMap[rKey + "_" + q.id]);
+      const isReviewOpen = Boolean(openReviewMap[rKey + "_" + q.id]);
+      const savedNote = (rec.notes && rec.notes[q.id]) || "";
+
+      const optsHtml = (Array.isArray(q.options) ? q.options : []).map(function(o, i) {
+        let cls = "opt";
+        if (rec.ans[q.id] === i) cls += " sel";
+        if (rec.graded) {
+          if (i === q.answer) cls += " ok";
+          else if (rec.ans[q.id] === i) cls += " bad";
+        }
+        const disAttr = rec.graded ? " disabled" : "";
+        return '<button class="' + cls + '"' + disAttr + ' type="button" onclick="choose(' + q.id + "," + i + ",'" + escText(rKey) + "')\">" +
+          formatUnderline(o) +
+        "</button>";
+      }).join("");
+
+      const expsHtml = (Array.isArray(q.explanations) ? q.explanations : []).map(function(x) {
+        return '<div style="margin-top:4px;">' + formatUnderline(x) + "</div>";
+      }).join("");
+
+      const ansNo = Number(q.answer || 0) + 1;
+
+      return '<div class="card' + (rec.graded ? " graded" : "") + (isHidden ? " q-hidden" : "") + '" id="q-card-' + q.id + '">' +
+        '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">' +
+          '<div style="font-weight:700;">' +
+            (showRoundBadge ? "[" + escText(rKey) + "] " : "") +
+            "문 " + escText(q.id) + ". [" + escText(q.subject || "") + "]" +
+          "</div>" +
+          '<button class="mini-btn" type="button" onclick="toggleQuestionBody(\'' + escText(rKey) + "'," + q.id + ')">' +
+            (isHidden ? "문제 보기" : "문제 숨기기") +
+          "</button>" +
+        "</div>" +
+
+        '<div class="q-hidden-notice">문항 내용이 숨겨져 있습니다. <b>문제 보기</b>를 눌러 확인하세요.</div>' +
+
+        '<div class="q-body">' +
+          '<div style="margin-top:6px;">' + formatUnderline(q.stem || "") + "</div>" +
+          (q.passage ? '<div class="passage">' + formatUnderline(q.passage) + "</div>" : "") +
+          optsHtml +
+          '<div class="exp">' +
+            '<div style="font-weight:700;">정답: ' + ansNo + "번</div>" +
+            expsHtml +
+          "</div>" +
+        "</div>" +
+
+        '<div class="review-wrap">' +
+          '<button class="mini-btn' + (isReviewOpen ? " active" : "") + '" type="button" onclick="toggleReviewBox(\'' + escText(rKey) + "'," + q.id + ')">' +
+            (isReviewOpen ? "▴ 복습질문 닫기" : "▾ 복습질문") +
+            (savedNote.trim() ? " ●" : "") +
+          "</button>" +
+          '<div class="review-box' + (isReviewOpen ? " open" : "") + '">' +
+            '<textarea class="review-textarea" placeholder="복습질문이나 메모를 적어두세요..." oninput="saveNote(\'' + escText(rKey) + "'," + q.id + ', this.value)">' + escText(savedNote) + "</textarea>" +
+            '<div class="review-meta">' +
+              "<span>자동 저장됨</span>" +
+              '<button class="mini-btn" type="button" onclick="clearNote(\'' + escText(rKey) + "'," + q.id + ')">지우기</button>' +
+            "</div>" +
+          "</div>" +
+        "</div>" +
+      "</div>";
+    }
+
+    function renderReviewTab() {
+      document.getElementById("scoreBox").style.display = "none";
+      syncReviewBars();
+      const container = document.getElementById("viewContainer");
+
+      if (revSub === "영어" && engSubMode === "word") {
+        const vList = getFilteredVocabList();
+        if (!vList.length) {
+          container.innerHTML = '<div class="card">해당 조건의 단어가 없습니다.</div>';
+          return;
+        }
+        if (vocabSingleMode) {
+          if (vocabSingleIndex >= vList.length) vocabSingleIndex = 0;
+          if (vocabSingleIndex < 0) vocabSingleIndex = vList.length - 1;
+          const navBottomHtml =
+            '<div class="single-nav-bottom">' +
+              '<button class="btn" type="button" onclick="moveVocabSingle(-1)">◀ 이전 단어</button>' +
+              '<span style="font-weight:700;">' + (vocabSingleIndex + 1) + " / " + vList.length + "</span>" +
+              '<button class="btn" type="button" onclick="moveVocabSingle(1)">다음 단어 ▶</button>' +
+            "</div>";
+          container.innerHTML = renderVocabCard(vList[vocabSingleIndex]) + navBottomHtml;
+          return;
+        }
+        container.innerHTML = vList.map(renderVocabCard).join("");
+        return;
+      }
+
+      const items = [];
+      Object.keys(roundCacheMap).forEach(function(rKey) {
+        const rObj = roundCacheMap[rKey];
+        const rec = getRec(rKey);
+        const qs = (Array.isArray(rObj && rObj.questions) ? rObj.questions : [])
+          .filter(function(q) {
+            if (!q || q.subject === "한국사") return false;
+            if (revSub !== "ALL" && q.subject !== revSub) return false;
+            return true;
+          });
+
+        qs.forEach(function(q) {
+          const hasNote = Boolean(rec.notes && String(rec.notes[q.id] || "").trim());
+          const isWrong = Boolean(rec.graded && rec.ans[q.id] !== q.answer);
+
+          if (reviewFilter === "wrong" && isWrong) {
+            items.push({ q: q, rKey: rKey, rec: rec });
+          } else if (reviewFilter === "note" && hasNote) {
+            items.push({ q: q, rKey: rKey, rec: rec });
+          }
+        });
+      });
+
+      if (!items.length) {
+        container.innerHTML = '<div class="card">모아볼 문항이 없습니다.</div>';
+        return;
+      }
+
+      container.innerHTML = items.map(function(entry) {
+        return renderQuestionCard(entry.q, entry.rKey, entry.rec, true);
+      }).join("");
+    }
+
+    function render() {
+      if (currentTab === "review") {
+        renderReviewTab();
+        return;
+      }
+      if (!activeRound) return;
+
+      const rKey = selectedRoundKey;
+      const rec = getRec(rKey);
+      const qs = Array.isArray(activeRound.questions) ? activeRound.questions : [];
+
+      document.getElementById("titleText").textContent = activeRound.title || ("9급 고용노동직 모의고사 (" + rKey + ")");
+
+      const scoreBox = document.getElementById("scoreBox");
+      if (rec.graded && qs.length > 0) {
+        let okCnt = 0;
+        qs.forEach(function(q) {
+          if (rec.ans[q.id] === q.answer) okCnt++;
+        });
+        const pt = Math.round((okCnt / qs.length) * 100);
+        scoreBox.style.display = "block";
+        scoreBox.innerHTML = "<b>" + escText(rKey) + " 채점 결과: " + pt + "점 (" + okCnt + " / " + qs.length + ")</b>";
+      } else {
+        scoreBox.style.display = "none";
+      }
+
+      let viewQs = qs.slice();
+      if (subFilter !== "ALL") {
+        viewQs = viewQs.filter(function(q) { return q.subject === subFilter; });
+      }
+      if (wrongOnly && rec.graded) {
+        viewQs = viewQs.filter(function(q) { return rec.ans[q.id] !== q.answer; });
+      }
+
+      const container = document.getElementById("viewContainer");
+      if (!viewQs.length) {
+        container.innerHTML = '<div class="card">표시할 문제가 없습니다.</div>';
+        return;
+      }
+
+      if (singleMode) {
+        if (singleIndex >= viewQs.length) singleIndex = 0;
+        if (singleIndex < 0) singleIndex = viewQs.length - 1;
+        const currentQ = viewQs[singleIndex];
+        const navBottomHtml =
+          '<div class="single-nav-bottom">' +
+            '<button class="btn" type="button" onclick="moveSingle(-1)">◀ 이전 문제</button>' +
+            '<span style="font-weight:700;">' + (singleIndex + 1) + " / " + viewQs.length + "</span>" +
+            '<button class="btn" type="button" onclick="moveSingle(1)">다음 문제 ▶</button>' +
+          "</div>";
+        container.innerHTML = renderQuestionCard(currentQ, rKey, rec, false) + navBottomHtml;
+        return;
+      }
+
+      container.innerHTML = viewQs.map(function(q) {
+        return renderQuestionCard(q, rKey, rec, false);
+      }).join("");
+    }
+
+    function moveSingle(delta) {
+      singleIndex += delta;
+      render();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function moveVocabSingle(delta) {
+      vocabSingleIndex += delta;
+      render();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function toggleQuestionBody(rKey, qId) {
+      const key = rKey + "_" + qId;
+      if (hideAllQuestions) {
+        hideAllQuestions = false;
+        document.getElementById("hideAllBtn").classList.remove("active");
+        hiddenMap = {};
+        hiddenMap[key] = false;
+      } else {
+        hiddenMap[key] = !hiddenMap[key];
+      }
+      render();
+    }
+
+    function toggleReviewBox(rKey, qId) {
+      const key = rKey + "_" + qId;
+      openReviewMap[key] = !openReviewMap[key];
+      render();
+    }
+
+    function saveNote(rKey, qId, val) {
+      const rec = getRec(rKey);
+      rec.notes[qId] = val;
+      saveLocalOnly();
+      setDirty(true);
+    }
+
+    function clearNote(rKey, qId) {
+      const rec = getRec(rKey);
+      rec.notes[qId] = "";
+      saveLocalOnly();
+      setDirty(true);
+      render();
+    }
+
+    function choose(qId, idx, rKey) {
+      const targetKey = rKey || selectedRoundKey;
+      const rec = getRec(targetKey);
+      if (rec.graded) return;
+      rec.ans[qId] = idx;
+      saveLocalOnly();
+      setDirty(true);
+      render();
+    }
+
+    document.getElementById("roundSel").onchange = function(e) {
+      wrongOnly = false;
+      singleIndex = 0;
+      document.getElementById("wrongBtn").classList.remove("active");
+      loadRoundByName(e.target.value, false);
+    };
+
+    document.getElementById("singleModeBtn").onclick = function() {
+      singleMode = !singleMode;
+      singleIndex = 0;
+      this.classList.toggle("active", singleMode);
+      render();
+    };
+
+    document.getElementById("wrongBtn").onclick = function() {
+      const rec = getRec(selectedRoundKey);
+      if (!rec.graded) {
+        alert("채점 후에 오답만 보기를 사용할 수 있습니다.");
+        return;
+      }
+      wrongOnly = !wrongOnly;
+      singleIndex = 0;
+      this.classList.toggle("active", wrongOnly);
+      render();
+    };
+
+    document.getElementById("hideAllBtn").onclick = function() {
+      hideAllQuestions = !hideAllQuestions;
+      hiddenMap = {};
+      this.classList.toggle("active", hideAllQuestions);
+      render();
+    };
+
+    document.querySelectorAll("#subBar .chip").forEach(function(btn) {
+      btn.onclick = function() {
+        document.querySelectorAll("#subBar .chip").forEach(function(b) { b.classList.remove("active"); });
+        btn.classList.add("active");
+        subFilter = btn.getAttribute("data-sub");
+        singleIndex = 0;
+        render();
+      };
+    });
+
+    document.querySelectorAll("#revSubBar .chip").forEach(function(btn) {
+      btn.onclick = function() {
+        document.querySelectorAll("#revSubBar .chip").forEach(function(b) { b.classList.remove("active"); });
+        btn.classList.add("active");
+        revSub = btn.getAttribute("data-rsub");
+        syncReviewBars();
+        if (revSub === "영어" && engSubMode === "word" && !vocabLoaded) {
+          loadVocabData(false);
+          return;
+        }
+        render();
+      };
+    });
+
+    document.getElementById("engModeWordBtn").onclick = function() {
+      engSubMode = "word";
+      this.classList.add("active");
+      document.getElementById("engModeItemBtn").classList.remove("active");
+      syncReviewBars();
+      if (!vocabLoaded) {
+        loadVocabData(false);
+        return;
+      }
+      render();
+    };
+
+    document.getElementById("engModeItemBtn").onclick = function() {
+      engSubMode = "item";
+      this.classList.add("active");
+      document.getElementById("engModeWordBtn").classList.remove("active");
+      syncReviewBars();
+      render();
+    };
+
+    document.querySelectorAll("#vocabFilterBar .chip[data-vfilter]").forEach(function(btn) {
+      btn.onclick = function() {
+        document.querySelectorAll("#vocabFilterBar .chip[data-vfilter]").forEach(function(b) { b.classList.remove("active"); });
+        btn.classList.add("active");
+        vocabFilter = btn.getAttribute("data-vfilter");
+        vocabSingleIndex = 0;
+        render();
+      };
+    });
+
+    document.getElementById("vocabSingleBtn").onclick = function() {
+      vocabSingleMode = !vocabSingleMode;
+      vocabSingleIndex = 0;
+      this.classList.toggle("active", vocabSingleMode);
+      render();
+    };
+
+    document.getElementById("revWrongBtn").onclick = function() {
+      reviewFilter = "wrong";
+      this.classList.add("active");
+      document.getElementById("revNoteBtn").classList.remove("active");
+      render();
+    };
+
+    document.getElementById("revNoteBtn").onclick = function() {
+      reviewFilter = "note";
+      this.classList.add("active");
+      document.getElementById("revWrongBtn").classList.remove("active");
+      render();
+    };
+
+    document.getElementById("gradeBtn").onclick = function() {
+      if (!activeRound) return;
+      const rec = getRec(selectedRoundKey);
+      rec.graded = true;
+      saveLocalOnly();
+      setDirty(true);
+      render();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    };
+
+    document.getElementById("resetBtn").onclick = function() {
+      if (!activeRound) return;
+      const prevNotes = getRec(selectedRoundKey).notes || {};
+      records[selectedRoundKey] = { ans: {}, graded: false, notes: prevNotes };
+      wrongOnly = false;
+      singleIndex = 0;
+      document.getElementById("wrongBtn").classList.remove("active");
+      saveLocalOnly();
+      setDirty(true);
+      render();
+    };
+
+    loadRoundByName("04회차", false);
+  </script>
+</body>
+</html>
