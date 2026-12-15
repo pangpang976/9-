@@ -778,40 +778,96 @@
       }, 25000);
     }
 
-    function saveAllState(isAuto) {
-      saveLocalOnly();
-      const payloadStr = JSON.stringify({
-        records: records,
-        vocabState: {
+        function sendChunkedJsonp(paramsObj, onDone, onFail) {
+      const jsonStr = JSON.stringify(paramsObj.data || {});
+      const encoded = encodeURIComponent(jsonStr);
+      if (encoded.length > 6200) {
+        onFail("데이터가 커서 로컬에만 저장되었습니다.");
+        return;
+      }
+      callJsonp({
+        action: paramsObj.action,
+        round: paramsObj.round || "",
+        payload: jsonStr
+      }, onDone, onFail, 12000);
+    }
+
+    function saveRoundRecordChunk(rKey, onComplete) {
+      const targetRound = rKey || selectedRoundKey;
+      if (!targetRound) {
+        if (onComplete) onComplete(false);
+        return;
+      }
+      const rec = getRec(targetRound);
+      sendChunkedJsonp({
+        action: "saveRoundRecord",
+        round: targetRound,
+        data: {
+          ans: rec.ans || {},
+          graded: Boolean(rec.graded),
+          notes: rec.notes || {}
+        }
+      }, function(res) {
+        if (res && res.ok !== false) {
+          document.getElementById("statusText").textContent = targetRound + " 풀이 저장 완료";
+          if (onComplete) onComplete(true);
+        } else {
+          document.getElementById("statusText").textContent = targetRound + " 서버 저장 오류 (로컬 보관됨)";
+          if (onComplete) onComplete(false);
+        }
+      }, function() {
+        document.getElementById("statusText").textContent = targetRound + " · 로컬 저장됨 (서버 연결 실패)";
+        if (onComplete) onComplete(false);
+      });
+    }
+
+    function saveVocabStateChunk(isAuto, onComplete) {
+      sendChunkedJsonp({
+        action: "saveVocabState",
+        data: {
           mastery: vocabMastery,
           customMeanings: customMeanings
         }
-      });
-      const encoded = encodeURIComponent(payloadStr);
-
-      if (encoded.length > 6500) {
-        setDirty(false);
-        document.getElementById("statusText").textContent = "브라우저 저장 완료 (로컬 보관)";
-        return;
-      }
-
-      document.getElementById("statusText").textContent = isAuto ? "10개 분류 · 서버 자동 저장 중..." : "저장 중...";
-      callJsonp({
-        action: "saveAllState",
-        payload: payloadStr
       }, function(res) {
         if (res && res.ok !== false) {
-          setDirty(false);
           document.getElementById("statusText").textContent = isAuto
             ? "10개 분류 서버 자동 저장 완료"
-            : (selectedRoundKey ? selectedRoundKey + " · 저장 완료" : "저장 완료");
+            : "단어장 저장 완료";
+          if (onComplete) onComplete(true);
         } else {
-          document.getElementById("statusText").textContent = "저장 오류";
+          document.getElementById("statusText").textContent = "단어장 서버 저장 오류 (로컬 보관됨)";
+          if (onComplete) onComplete(false);
         }
       }, function() {
-        document.getElementById("statusText").textContent = "로컬 저장됨 (서버 응답 지연)";
-      }, 12000);
+        document.getElementById("statusText").textContent = "단어장 로컬 저장됨 (서버 연결 실패)";
+        if (onComplete) onComplete(false);
+      });
     }
+
+    function saveAllState(isAuto) {
+      saveLocalOnly();
+      document.getElementById("statusText").textContent = isAuto ? "10개 분류 · 서버 자동 저장 중..." : "저장 중...";
+
+      const finishCheck = function(ok1, ok2) {
+        if (ok1 && ok2) {
+          setDirty(false);
+        }
+      };
+
+      let doneCount = 0;
+      let allOk = true;
+      const afterOne = function(ok) {
+        doneCount += 1;
+        if (!ok) allOk = false;
+        if (doneCount === 2) {
+          finishCheck(allOk, allOk);
+        }
+      };
+
+      saveRoundRecordChunk(selectedRoundKey, afterOne);
+      saveVocabStateChunk(isAuto, afterOne);
+    }
+
 
     function syncReviewBars() {
       const isEng = revSub === "영어";
