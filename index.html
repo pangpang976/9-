@@ -3,526 +3,264 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>국가직 9급 고용노동직 누적 모의고사</title>
+  <title>9급 고용노동직 모의고사</title>
   <style>
     :root {
       --bg: #f4f6f9;
       --card: #ffffff;
-      --primary: #1e3a8a;
-      --primary-light: #eff6ff;
-      --border: #e2e8f0;
+      --line: #e2e8f0;
       --text: #1e293b;
       --muted: #64748b;
-      --ok: #15803d;
+      --primary: #1e3a8a;
+      --primary-soft: #eff6ff;
       --ok-bg: #f0fdf4;
-      --bad: #b91c1c;
+      --ok-line: #15803d;
       --bad-bg: #fef2f2;
+      --bad-line: #b91c1c;
     }
+
     * { box-sizing: border-box; }
+
     body {
       margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Noto Sans KR", sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "Noto Sans KR", sans-serif;
       background: var(--bg);
       color: var(--text);
-      line-height: 1.55;
-      overflow-x: hidden;
+      line-height: 1.6;
     }
+
     header {
       position: sticky;
       top: 0;
       z-index: 20;
       background: var(--primary);
       color: #fff;
-      padding: 12px 14px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
-    }
-    .header-info { min-width: 0; }
-    #titleText {
-      font-weight: 700;
-      font-size: 0.96rem;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    #statusText {
-      font-size: 0.76rem;
-      opacity: 0.82;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .header-actions {
-      display: flex;
-      gap: 5px;
-      align-items: center;
-      flex-shrink: 0;
-    }
-    .save-all-btn {
-      background: #f59e0b;
-      color: #1e293b;
-      border: 1px solid #d97706;
-      font-weight: 800;
-    }
-    .save-all-btn.clean {
-      background: #ffffff;
-      color: var(--primary);
-      border-color: #cbd5e1;
-      font-weight: 700;
-    }
-    .wrap {
-      max-width: 840px;
-      margin: 14px auto 96px;
-      padding: 0 12px;
-    }
-    .mode-tabs {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px;
-      margin-bottom: 12px;
-    }
-    .mode-tab {
-      padding: 10px 12px;
-      border-radius: 10px;
-      border: 1.5px solid #cbd5e1;
-      background: #fff;
-      color: var(--text);
-      font-size: 0.92rem;
-      font-weight: 700;
-      cursor: pointer;
-      white-space: nowrap;
-    }
-    .mode-tab.active {
-      background: var(--primary);
-      color: #fff;
-      border-color: var(--primary);
-    }
-    .bar {
-      display: flex;
-      gap: 6px;
-      flex-wrap: nowrap;
-      overflow-x: auto;
-      -webkit-overflow-scrolling: touch;
-      scrollbar-width: none;
-      align-items: center;
-      margin-bottom: 10px;
-      padding-bottom: 2px;
-    }
-    .bar::-webkit-scrollbar { display: none; }
-    .bar.wrap-bar {
-      flex-wrap: wrap;
-      overflow-x: visible;
-    }
-    select, .chip, .btn {
-      flex: 0 0 auto;
-      border-radius: 8px;
-      border: 1px solid #cbd5e1;
-      background: #fff;
-      color: var(--text);
-      padding: 7px 10px;
-      font-size: 0.85rem;
-      font-weight: 600;
-      cursor: pointer;
-      white-space: nowrap;
-    }
-    .chip.active, .btn.primary {
-      background: var(--primary);
-      color: #fff;
-      border-color: var(--primary);
-    }
-    .btn.know-active {
-      background: var(--ok-bg);
-      color: var(--ok);
-      border-color: var(--ok);
-    }
-    .btn.unknow-active {
-      background: var(--bad-bg);
-      color: var(--bad);
-      border-color: var(--bad);
-    }
-    .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 15px;
-      margin-bottom: 12px;
-    }
-    .vocab-toolbar {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-      margin-bottom: 8px;
-      padding: 10px 12px;
-      background: #fff;
-      border: 1px solid var(--border);
-      border-radius: 12px;
-    }
-    .vocab-count {
-      font-size: 0.83rem;
-      font-weight: 700;
-      color: var(--muted);
-    }
-    .vocab-card {
-      background: #fff;
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 16px 18px;
-      margin-bottom: 12px;
-      user-select: none;
-      transition: border-color 0.15s ease;
-    }
-    .vocab-card.single-focus {
-      padding: 22px 20px;
-    }
-    .vocab-top {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
-      margin-bottom: 10px;
-    }
-    .vocab-badges {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      flex-wrap: wrap;
-    }
-    .custom-tag {
-      font-size: 0.72rem;
-      font-weight: 700;
-      color: #6d28d9;
-      background: #f5f3ff;
-      padding: 2px 7px;
-      border-radius: 999px;
-    }
-    .status-pill {
-      font-size: 0.72rem;
-      font-weight: 700;
-      padding: 2px 7px;
-      border-radius: 999px;
-    }
-    .status-pill.known {
-      background: var(--ok-bg);
-      color: var(--ok);
-    }
-    .status-pill.unknown {
-      background: var(--bad-bg);
-      color: var(--bad);
-    }
-    .vocab-meta {
-      font-size: 0.76rem;
-      color: var(--muted);
-      font-weight: 600;
-      cursor: pointer;
-    }
-    .vocab-center {
-      text-align: center;
-      padding: 12px 6px 14px;
-      cursor: pointer;
-    }
-    .vocab-word {
-      display: inline-block;
-      font-size: 1.9rem;
-      font-weight: 800;
-      letter-spacing: -0.02em;
-      color: var(--text);
-      line-height: 1.25;
-      word-break: break-word;
-    }
-    .vocab-card.single-focus .vocab-word {
-      font-size: 2.25rem;
-    }
-    .vocab-meaning {
-      margin-top: 6px;
-      padding: 9px 11px;
-      border-radius: 8px;
-      background: #f8fafc;
-      font-size: 0.9rem;
-      color: var(--text);
-      white-space: pre-line;
-      cursor: pointer;
-    }
-    .vocab-meaning.masked {
-      background: #e2e8f0;
-      color: transparent;
-      user-select: none;
-      position: relative;
-      min-height: 38px;
-    }
-    .vocab-meaning.masked::after {
-      content: "터치해서 뜻 보기";
-      position: absolute;
-      left: 50%;
-      top: 50%;
-      transform: translate(-50%, -50%);
-      color: #475569;
-      font-size: 0.82rem;
-      font-weight: 700;
-      white-space: nowrap;
-    }
-    .vocab-edit-box {
-      margin-top: 8px;
-      padding: 10px;
-      border-radius: 8px;
-      background: #f8fafc;
-      border: 1px solid #cbd5e1;
-    }
-    .vocab-actions {
-      display: flex;
-      justify-content: flex-end;
-      gap: 6px;
-      margin-top: 12px;
-      flex-wrap: wrap;
-    }
-    .drill-card {
-      background: #fff;
-      border: 1.5px solid #bfdbfe;
-      border-radius: 12px;
-      padding: 15px;
-      margin-bottom: 12px;
-    }
-    .drill-top {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-      margin-bottom: 8px;
-    }
-    .drill-badge {
-      font-size: 0.78rem;
-      font-weight: 700;
-      color: var(--primary);
-      background: var(--primary-light);
-      padding: 3px 9px;
-      border-radius: 999px;
-    }
-    .drill-q {
-      font-weight: 700;
-      font-size: 0.96rem;
-      margin-bottom: 8px;
-    }
-    .drill-sub {
-      font-size: 0.83rem;
-      color: var(--muted);
-      margin-bottom: 10px;
-    }
-    .drill-note {
-      margin-top: 10px;
-      padding: 10px 12px;
-      background: #f8fafc;
-      border-left: 3px solid var(--primary);
-      border-radius: 6px;
-      font-size: 0.87rem;
-      white-space: pre-line;
-    }
-    .round-badge {
-      display: inline-block;
-      font-size: 0.76rem;
-      font-weight: 700;
-      color: var(--primary);
-      background: var(--primary-light);
-      padding: 2px 8px;
-      border-radius: 999px;
-      margin-right: 6px;
-      vertical-align: middle;
-    }
-    .opt-wrap {
-      margin-top: 8px;
-      touch-action: pan-y;
-      user-select: none;
-    }
-    .opt {
+      padding: 12px 16px;
       display: flex;
       justify-content: space-between;
       align-items: center;
       gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .wrap {
+      max-width: 820px;
+      margin: 14px auto 88px;
+      padding: 0 14px;
+    }
+
+    .bar {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+
+    select, .chip, .btn, .mini-btn {
+      border-radius: 8px;
+      border: 1px solid #cbd5e1;
+      background: var(--card);
+      color: var(--text);
+      padding: 7px 12px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .mini-btn {
+      padding: 5px 10px;
+      font-size: 0.82rem;
+    }
+
+    .chip.active, .btn.primary, .mini-btn.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 12px;
+    }
+
+    .passage {
+      background: #f8fafc;
+      padding: 10px 12px;
+      margin-top: 8px;
+      border-left: 3px solid #94a3b8;
+      border-radius: 6px;
+      white-space: pre-line;
+    }
+
+    .opt {
+      display: block;
       width: 100%;
       text-align: left;
+      margin-top: 8px;
       padding: 10px 12px;
-      border: 1.5px solid #cbd5e1;
+      border: 1px solid #cbd5e1;
       border-radius: 8px;
-      background: #fff;
+      background: var(--card);
       color: var(--text);
-      font-size: 0.9rem;
+      font-size: 0.92rem;
       cursor: pointer;
-      transition: transform 0.14s ease, background 0.15s ease, border-color 0.15s ease;
     }
+
     .opt.sel {
-      background: var(--primary-light);
+      background: var(--primary-soft);
       border-color: var(--primary);
       font-weight: 700;
     }
+
     .graded .opt.ok {
       background: var(--ok-bg);
-      border-color: var(--ok);
-      color: var(--ok);
+      border-color: var(--ok-line);
+      color: var(--ok-line);
       font-weight: 700;
     }
+
     .graded .opt.bad {
       background: var(--bad-bg);
-      border-color: var(--bad);
-      color: var(--bad);
+      border-color: var(--bad-line);
+      color: var(--bad-line);
     }
-    .opt-right {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      flex: 0 0 auto;
-    }
-    .mark-dot {
-      width: 9px;
-      height: 9px;
-      border-radius: 50%;
-      flex: 0 0 auto;
-    }
-    .mark-dot.ruled { background: #ef4444; }
-    .mark-dot.unsure { background: #f59e0b; }
+
     .exp {
       display: none;
       margin-top: 12px;
       padding-top: 10px;
       border-top: 1px dashed #cbd5e1;
-      font-size: 0.89rem;
+      font-size: 0.88rem;
     }
-    .graded .exp { display: block; }
-    .ask-box {
-      margin-top: 10px;
-      padding: 10px;
+
+    .graded .exp {
+      display: block;
+    }
+
+    /* 영어 밑줄 스타일 */
+    .ul, u {
+      text-decoration: underline;
+      text-decoration-thickness: 1.5px;
+      text-underline-offset: 4px;
+      font-weight: 600;
+    }
+
+    /* 문항 숨김 모드 (선지만 보고 떠올릴 때 사용) */
+    .q-hidden .q-body {
+      display: none;
+    }
+
+    .q-hidden-notice {
+      display: none;
+      margin-top: 8px;
+      padding: 10px 12px;
       background: #f8fafc;
-      border: 1px solid #e2e8f0;
       border-radius: 8px;
+      color: var(--muted);
+      font-size: 0.86rem;
     }
-    .ask-row {
-      display: flex;
-      gap: 6px;
-      margin-top: 6px;
+
+    .q-hidden .q-hidden-notice {
+      display: block;
     }
-    .ask-input {
-      flex: 1;
-      min-width: 0;
+
+    /* 접이식 복습 질문 메모 영역 */
+    .review-wrap {
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid #f1f5f9;
+    }
+
+    .review-box {
+      display: none;
+      margin-top: 8px;
+    }
+
+    .review-box.open {
+      display: block;
+    }
+
+    .review-textarea {
+      width: 100%;
+      min-height: 76px;
+      padding: 10px;
       border: 1px solid #cbd5e1;
       border-radius: 8px;
-      padding: 8px 10px;
-      font-size: 0.88rem;
-      background: #fff;
-      color: var(--text);
+      font-family: inherit;
+      font-size: 0.9rem;
+      resize: vertical;
     }
-    .ask-reply {
-      margin-top: 8px;
-      padding: 9px 11px;
-      background: #fff;
-      border-left: 3px solid var(--primary);
-      border-radius: 6px;
-      font-size: 0.87rem;
-      white-space: pre-line;
-    }
-    .nav-bar {
+
+    .review-meta {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      gap: 8px;
-      margin-top: 10px;
-      margin-bottom: 12px;
-    }
-    .nav-bar .btn {
-      padding: 10px 14px;
-      font-size: 0.9rem;
-    }
-    .nav-pos {
-      font-size: 0.88rem;
-      font-weight: 700;
+      margin-top: 6px;
+      font-size: 0.78rem;
       color: var(--muted);
-      white-space: nowrap;
     }
-    .modal-backdrop {
-      position: fixed;
-      inset: 0;
-      background: rgba(15, 23, 42, 0.5);
-      display: none;
-      align-items: center;
-      justify-content: center;
-      padding: 16px;
-      z-index: 50;
+
+    /* 로딩 & 오류 화면 */
+    .loading-card {
+      text-align: center;
+      padding: 36px 16px;
     }
-    .modal-backdrop.open { display: flex; }
-    .modal-card {
-      width: 100%;
-      max-width: 440px;
-      background: #fff;
-      border-radius: 12px;
-      padding: 18px;
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.2);
+
+    .spinner {
+      width: 28px;
+      height: 28px;
+      margin: 0 auto 12px;
+      border: 3px solid #dbeafe;
+      border-top-color: var(--primary);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
     }
-    .err {
-      color: var(--bad);
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .err-card {
       border-color: #fca5a5;
-      background: var(--bad-bg);
-      white-space: pre-line;
+      background: #fffafa;
     }
+
+    .err-title {
+      color: var(--bad-line);
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+
     .foot {
       position: fixed;
       left: 0;
       right: 0;
       bottom: 0;
-      background: #fff;
-      border-top: 1px solid var(--border);
-      padding: 10px 12px;
+      background: var(--card);
+      border-top: 1px solid var(--line);
+      padding: 10px 14px;
       display: flex;
       justify-content: center;
-      gap: 8px;
-      flex-wrap: nowrap;
+      gap: 10px;
       z-index: 20;
     }
   </style>
 </head>
 <body>
   <header>
-    <div class="header-info">
-      <div id="titleText">국가직 9급 고용노동직 모의고사</div>
-      <div id="statusText">Google Drive 연결 중...</div>
-    </div>
-    <div class="header-actions">
-      <button class="btn save-all-btn clean" id="saveAllBtn" type="button" style="padding:5px 9px; font-size:0.78rem;">저장</button>
-      <button class="btn" id="syncBtn" type="button" style="padding:5px 9px; font-size:0.78rem;">불러오기</button>
-      <button class="btn" id="apiKeyBtn" type="button" style="padding:5px 9px; font-size:0.78rem;">API</button>
-    </div>
+    <div id="titleText" style="font-weight:700;">9급 고용노동직 모의고사</div>
+    <div id="statusText" style="font-size:0.85rem;">로딩 중...</div>
   </header>
 
   <div class="wrap">
-    <div class="mode-tabs">
-      <button class="mode-tab active" id="solveTabBtn" type="button">문제풀기</button>
-      <button class="mode-tab" id="reviewTabBtn" type="button">복습 · 모아보기</button>
-    </div>
-
-    <div id="solveControls">
-      <div class="bar">
-        <select id="roundSel"></select>
-        <button class="chip" id="singleModeBtn" type="button">한문제씩</button>
-      </div>
-    </div>
-
-    <div id="reviewControls" style="display:none;">
-      <div class="bar">
-        <button class="chip active" data-rev-filter="MARKED_OPT" type="button">표시 선지 모아보기</button>
-        <button class="chip" data-rev-filter="WRONG" type="button">오답 문항 모아보기</button>
-        <button class="chip" data-rev-filter="CONCEPT_Q" type="button">08:00 개념 질문</button>
-      </div>
-      <div class="bar" id="engSubModeBar" style="display:none;">
-        <button class="chip active" data-eng-mode="VOCAB" type="button">문제 출현 단어장</button>
-        <button class="chip" data-eng-mode="LEXIS" type="button">어휘·문항 복습</button>
-      </div>
-      <div class="bar wrap-bar" id="vocabMasteryBar" style="display:none;">
-        <button class="chip active" data-mastery="UNSEEN" type="button">미분류(새 단어)</button>
-        <button class="chip" data-mastery="UNKNOWN" type="button">모르는 단어</button>
-        <button class="chip" data-mastery="KNOWN" type="button">아는 단어</button>
-        <button class="chip" data-mastery="ALL" type="button">전체</button>
-        <button class="chip" id="vocabSingleBtn" type="button" style="margin-left:auto;">한단어씩</button>
-      </div>
+    <div class="bar">
+      <select id="roundSel" aria-label="회차 선택"></select>
+      <button class="chip" id="wrongBtn" type="button">오답만 보기</button>
+      <button class="chip" id="hideAllBtn" type="button">문제 전체 숨기기</button>
     </div>
 
     <div class="bar" id="subBar">
@@ -534,1597 +272,417 @@
     </div>
 
     <div id="scoreBox" class="card" style="display:none;"></div>
-    <div id="list"><div class="card">모의고사 데이터를 불러오는 중입니다...</div></div>
-    <div id="singleNavBottom" class="nav-bar" style="display:none;">
-      <button class="btn" id="prevQBtn" type="button">◀ 이전 문제</button>
-      <span class="nav-pos" id="singlePosText">1 / 1</span>
-      <button class="btn primary" id="nextQBtn" type="button">다음 문제 ▶</button>
-    </div>
-    <div id="vocabNavBottom" class="nav-bar" style="display:none;">
-      <button class="btn" id="prevVocabBtn" type="button">◀ 이전 단어</button>
-      <span class="nav-pos" id="vocabPosText">1 / 1</span>
-      <button class="btn primary" id="nextVocabBtn" type="button">다음 단어 ▶</button>
-    </div>
+    <div id="viewContainer"></div>
   </div>
 
-  <div class="foot" id="solveFooter">
+  <div class="foot">
     <button class="btn primary" id="gradeBtn" type="button">채점 및 해설</button>
-    <button class="btn" id="resetBtn" type="button">현재 회차 초기화</button>
-  </div>
-
-  <div class="modal-backdrop" id="unansweredModal">
-    <div class="modal-card">
-      <div style="font-weight:700; font-size:1rem; margin-bottom:8px;">아직 풀지 않은 문제가 있습니다</div>
-      <div id="unansweredDesc" style="font-size:0.9rem; color:var(--text); margin-bottom:14px;"></div>
-      <div style="display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap;">
-        <button class="btn" id="goUnansweredBtn" type="button">안 푼 문제로 이동</button>
-        <button class="btn" id="cancelGradeBtn" type="button">계속 풀기</button>
-        <button class="btn primary" id="forceGradeBtn" type="button">그래도 채점</button>
-      </div>
-    </div>
-  </div>
-
-  <div class="modal-backdrop" id="apiModal">
-    <div class="modal-card">
-      <div style="font-weight:700; font-size:1rem; margin-bottom:6px;">해설 추가 질문 API 키 설정</div>
-      <div style="font-size:0.84rem; color:var(--muted); margin-bottom:10px;">
-        이 브라우저에만 저장됩니다. 비워두면 질문 텍스트 복사 방식으로 쓸 수 있습니다.
-      </div>
-      <input type="password" id="apiKeyInput" class="ask-input" style="width:100%; margin-bottom:12px;" placeholder="AIza... 형식의 Gemini API 키 입력" />
-      <div style="display:flex; gap:8px; justify-content:flex-end;">
-        <button class="btn" id="closeApiModalBtn" type="button">닫기</button>
-        <button class="btn primary" id="saveApiKeyBtn" type="button">저장</button>
-      </div>
-    </div>
+    <button class="btn" id="resetBtn" type="button">초기화</button>
   </div>
 
   <script>
-    const API_URL = "https://script.google.com/macros/s/AKfycbwLf5eoOW12WrnpFtwwYUioXHNJ8kGeUjkWw1O-ZVRBwFTO4kIEYZP6RuChMW6UaQZkKg/exec";
-    const STORE_KEY = "labor9_exam_v30";
-    const ASK_KEY_STORAGE = "labor9_ask_gemini_key";
-    const DRILL_STATE_KEY = "labor9_morning_drill_v15";
-    const VOCAB_MASTERY_KEY = "labor9_vocab_mastery_v10";
-    const CUSTOM_MEANINGS_KEY = "labor9_custom_vocab_meanings_v9";
-    const KO_DICT_CACHE_KEY = "labor9_ko_dict_cache_v6";
+    const API_URL = "https://script.google.com/macros/s/AKfycbzLaftjRVUyHrcbwHj1HQRdUGCDXQ2khp6Nw8O7Ze8-K9Kp9CyqbMw8a4D6Mk8y44fvaA/exec";
+    const STORE_KEY = "labor9_v3";
 
-    let rounds = [];
-    let vocabList = [];
-    let vocabMasteryFilter = "UNSEEN";
-    let vocabSingleMode = false;
-    let vocabSingleIdx = 0;
-    let vocabPageSize = 50;
-    let vocabShownCount = 50;
-    let revealedVocabMap = {};
-    let editingVocabMap = {};
-    let vocabMastery = {};
-    let customMeanings = {};
-    let koDictCache = {};
-    let fetchingKoWords = new Set();
-
-    let rIdx = 0;
-    let activeTab = "SOLVE";
-    let reviewFilter = "MARKED_OPT";
-    let engSubMode = "VOCAB";
+    let roundList = [];        // 회차 목록 메타정보만 보관 (가벼운 목록)
+    let activeRound = null;      // 현재 화면에 필요한 회차 1개만 보관
+    let selectedRoundKey = "";
     let subFilter = "ALL";
-    let singleMode = false;
-    let singleIdx = 0;
-    let loaded = false;
+    let wrongOnly = false;
+    let hideAllQuestions = false;
+    let hiddenMap = {};          // { [qId]: boolean }
+    let openReviewMap = {};      // { [qId]: boolean }
     let records = {};
-    let pendingForceGrade = false;
-    let drillAnswers = {};
-    let hasUnsavedChanges = false;
-    let isSavingAll = false;
 
-    try { records = JSON.parse(localStorage.getItem(STORE_KEY) || "{}"); } catch (e) { records = {}; }
-    try { drillAnswers = JSON.parse(localStorage.getItem(DRILL_STATE_KEY) || "{}"); } catch (e) { drillAnswers = {}; }
-    try { vocabMastery = JSON.parse(localStorage.getItem(VOCAB_MASTERY_KEY) || "{}"); } catch (e) { vocabMastery = {}; }
-    try { customMeanings = JSON.parse(localStorage.getItem(CUSTOM_MEANINGS_KEY) || "{}"); } catch (e) { customMeanings = {}; }
-    try { koDictCache = JSON.parse(localStorage.getItem(KO_DICT_CACHE_KEY) || "{}"); } catch (e) { koDictCache = {}; }
-
-    function updateSaveAllButtonUI() {
-      const btn = document.getElementById("saveAllBtn");
-      if (!btn) return;
-      if (isSavingAll) {
-        btn.disabled = true;
-        btn.textContent = "저장 중...";
-        btn.classList.remove("clean");
-        return;
-      }
-      btn.disabled = false;
-      if (hasUnsavedChanges) {
-        btn.textContent = "저장 ●";
-        btn.classList.remove("clean");
-      } else {
-        btn.textContent = "저장";
-        btn.classList.add("clean");
-      }
+    try {
+      records = JSON.parse(localStorage.getItem(STORE_KEY) || "{}");
+    } catch (e) {
+      records = {};
     }
 
-    function markDirty() {
-      hasUnsavedChanges = true;
-      updateSaveAllButtonUI();
-    }
-
-    async function saveEverythingToServer() {
-      if (isSavingAll) return;
-      isSavingAll = true;
-      updateSaveAllButtonUI();
-
-      const statusEl = document.getElementById("statusText");
-      if (statusEl) statusEl.textContent = "모든 학습 기록 서버 저장 중...";
-
-      const fullPayload = {
-        records: records,
-        vocabState: {
-          mastery: vocabMastery,
-          customMeanings: customMeanings
-        },
-        drillState: drillAnswers
-      };
-
+    function saveRec() {
       try {
-        await fetch(API_URL, {
-          method: "POST",
-          mode: "no-cors",
-          headers: { "Content-Type": "text/plain;charset=utf-8" },
-          body: JSON.stringify({
-            action: "saveAllState",
-            payload: fullPayload
-          })
-        });
-        hasUnsavedChanges = false;
-        if (statusEl && loaded) {
-          statusEl.textContent = "전체 저장 완료 · " + rounds.length + "회차 · 사전 " + vocabList.length + "개";
-        }
-      } catch (e) {
-        if (statusEl && loaded) {
-          statusEl.textContent = "저장 실패(네트워크 확인 후 다시 눌러주세요)";
-        }
-      } finally {
-        isSavingAll = false;
-        updateSaveAllButtonUI();
-      }
-    }
-
-    function saveVocabMastery() {
-      try { localStorage.setItem(VOCAB_MASTERY_KEY, JSON.stringify(vocabMastery)); } catch (e) {}
-      markDirty();
-    }
-
-    function saveCustomMeanings() {
-      try { localStorage.setItem(CUSTOM_MEANINGS_KEY, JSON.stringify(customMeanings)); } catch (e) {}
-      markDirty();
-    }
-
-    function saveKoDictCache() {
-      try { localStorage.setItem(KO_DICT_CACHE_KEY, JSON.stringify(koDictCache)); } catch (e) {}
-    }
-
-    function saveDrillAnswers() {
-      try { localStorage.setItem(DRILL_STATE_KEY, JSON.stringify(drillAnswers)); } catch (e) {}
-      markDirty();
-    }
-
-    function normalizeRecord(recObj) {
-      const src = (recObj && typeof recObj === "object") ? recObj : {};
-      return {
-        ans: Object.assign({}, src.ans || {}),
-        optMarks: Object.assign({}, src.optMarks || {}),
-        graded: Boolean(src.graded),
-        singleGraded: Object.assign({}, src.singleGraded || {}),
-        qa: Object.assign({}, src.qa || {})
-      };
-    }
-
-    function hasAnyRecordData(rec) {
-      const r = normalizeRecord(rec);
-      return (
-        Object.keys(r.ans).length > 0 ||
-        Object.keys(r.optMarks).length > 0 ||
-        Object.keys(r.singleGraded).length > 0 ||
-        r.graded
-      );
-    }
-
-    function mergeRoundRecord(fileRec, localRec) {
-      const f = normalizeRecord(fileRec);
-      const l = normalizeRecord(localRec);
-      if (hasAnyRecordData(f)) {
-        return {
-          ans: Object.assign({}, f.ans),
-          optMarks: Object.assign({}, f.optMarks),
-          singleGraded: Object.assign({}, f.singleGraded),
-          graded: Boolean(f.graded),
-          qa: Object.assign({}, l.qa, f.qa)
-        };
-      }
-      return l;
-    }
-
-    function saveRoundRecordLocalOnly(rKey, roundRec) {
-      const cleanRec = normalizeRecord(roundRec);
-      records[rKey] = cleanRec;
-      try { localStorage.setItem(STORE_KEY, JSON.stringify(records)); } catch (e) {}
-      markDirty();
+        localStorage.setItem(STORE_KEY, JSON.stringify(records));
+      } catch (e) {}
     }
 
     function getRec(rKey) {
-      if (!records[rKey]) records[rKey] = normalizeRecord({});
+      if (!records[rKey]) {
+        records[rKey] = { ans: {}, graded: false, notes: {} };
+      }
+      if (!records[rKey].notes) {
+        records[rKey].notes = {};
+      }
       return records[rKey];
     }
 
-    function isQuestionRevealed(rec, qId) {
-      return Boolean(rec.graded || (rec.singleGraded && rec.singleGraded[qId]));
+    function escText(v) {
+      return String(v == null ? "" : v)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
     }
 
-    function isQuestionWrong(rec, q) {
-      return isQuestionRevealed(rec, q.id) && typeof rec.ans[q.id] === "number" && rec.ans[q.id] !== q.answer;
+    // 밑줄 태그(<u>...</u>, [u]...[/u], **...**)를 안전하게 밑줄 HTML로 변환
+    function formatUnderline(raw) {
+      let text = String(raw == null ? "" : raw);
+
+      // 허용된 <u>...</u>만 임시 토큰으로 치환 후 이스케이프 처리
+      const tokens = [];
+      text = text.replace(/<u>([\s\S]*?)<\/u>/gi, function(_, inner) {
+        const idx = tokens.length;
+        tokens.push(inner);
+        return "@@UL_TOKEN_" + idx + "@@";
+      });
+
+      text = text.replace(/\[u\]([\s\S]*?)\[\/u\]/gi, function(_, inner) {
+        const idx = tokens.length;
+        tokens.push(inner);
+        return "@@UL_TOKEN_" + idx + "@@";
+      });
+
+      text = text.replace(/\*\*([\s\S]+?)\*\*/g, function(_, inner) {
+        const idx = tokens.length;
+        tokens.push(inner);
+        return "@@UL_TOKEN_" + idx + "@@";
+      });
+
+      let safe = escText(text);
+      tokens.forEach(function(inner, idx) {
+        safe = safe.replace(
+          "@@UL_TOKEN_" + idx + "@@",
+          '<span class="ul">' + escText(inner) + "</span>"
+        );
+      });
+
+      return safe;
     }
 
-    function getMarkedOptionIndices(rec, qId) {
-      const qMarks = rec.optMarks && rec.optMarks[qId];
-      if (!qMarks) return [];
-      return Object.keys(qMarks)
-        .filter(function(k) { return qMarks[k] === "ruled" || qMarks[k] === "unsure"; })
-        .map(function(k) { return Number(k); });
-    }
-
-    function hasMarkedOption(rec, qId) {
-      return getMarkedOptionIndices(rec, qId).length > 0;
-    }
-
-    function isDuplicatePassage(stem, passage) {
-      const s = String(stem || "").replace(/\s+/g, " ").trim();
-      const p = String(passage || "").replace(/\s+/g, " ").trim();
-      if (!p) return true;
-      if (!s) return false;
-      return p === s || s.indexOf(p) !== -1;
+    function showLoading(msg) {
+      document.getElementById("statusText").textContent = "불러오는 중...";
+      document.getElementById("viewContainer").innerHTML =
+        '<div class="card loading-card">' +
+          '<div class="spinner"></div>' +
+          '<div style="font-weight:600;">' + escText(msg || "현재 회차 문제를 불러오는 중입니다...") + "</div>" +
+        "</div>";
     }
 
     function showError(msg) {
-      document.getElementById("statusText").textContent = "연동 오류";
-      document.getElementById("list").innerHTML = '<div class="card err">' + msg + "</div>";
+      document.getElementById("statusText").textContent = "연결 오류";
+      document.getElementById("viewContainer").innerHTML =
+        '<div class="card err-card">' +
+          '<div class="err-title">문제를 불러오지 못했습니다</div>' +
+          '<div style="margin-bottom:12px;">' + escText(msg || "네트워크 또는 Apps Script 응답을 확인해 주세요.") + "</div>" +
+          '<button class="btn primary" type="button" onclick="loadRound(selectedRoundKey)">다시 시도</button>' +
+        "</div>";
     }
 
-    function resetViewFiltersForRoundChange() {
-      singleIdx = 0;
-    }
+    // JSONP로 필요한 회차만 요청 (단어장 등 무관한 리소스는 호출하지 않음)
+    function fetchJsonp(params, onSuccess, onFail) {
+      const cbName = "__examCb_" + Date.now() + "_" + Math.floor(Math.random() * 10000);
+      const script = document.createElement("script");
+      let settled = false;
 
-    function isLawSubject(subj) {
-      return String(subj || "").indexOf("법") !== -1;
-    }
+      const timer = setTimeout(function() {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        onFail("요청 시간이 초과되었습니다.");
+      }, 12000);
 
-    function isEnglishGrammarQuestion(q) {
-      const combined = [
-        q.stem || "",
-        q.passage || "",
-        Array.isArray(q.options) ? q.options.join(" ") : "",
-        Array.isArray(q.explanations) ? q.explanations.join(" ") : "",
-        q.concept || ""
-      ].join(" ");
-      return /(어법|문법|밑줄|틀린|고쳐|시제|수일치|분사|관계사|접속사|가정법|도치|병렬)/i.test(combined);
-    }
-
-    async function fetchKoreanMeaningIfNeeded(word) {
-      const lower = String(word || "").trim().toLowerCase();
-      if (!lower || !/^[a-z][a-z'-]{1,}$/i.test(lower)) return;
-      if (Object.prototype.hasOwnProperty.call(koDictCache, lower)) return;
-      if (fetchingKoWords.has(lower)) return;
-
-      fetchingKoWords.add(lower);
-      try {
-        const url = "https://api.mymemory.translated.net/get?q=" +
-          encodeURIComponent(lower) + "&langpair=en|ko";
-        const res = await fetch(url);
-        if (!res.ok) return;
-        const json = await res.json();
-        const translated = json && json.responseData && json.responseData.translatedText
-          ? String(json.responseData.translatedText).trim()
-          : "";
-        if (translated && translated.toLowerCase() !== lower) {
-          koDictCache[lower] = translated;
-          saveKoDictCache();
-          if (activeTab === "REVIEW" && subFilter === "영어" && engSubMode === "VOCAB") {
-            render();
-          }
-        }
-      } catch (e) {
-      } finally {
-        fetchingKoWords.delete(lower);
-      }
-    }
-
-    function buildExamOnlyVocabList() {
-      const stopWords = new Set([
-        "the", "and", "for", "that", "with", "this", "from", "have", "has", "had",
-        "are", "was", "were", "been", "being", "will", "would", "could", "should",
-        "may", "might", "can", "must", "shall", "not", "but", "or", "as", "at",
-        "by", "in", "on", "of", "to", "a", "an", "is", "it", "its", "they", "them",
-        "their", "we", "our", "you", "your", "he", "she", "his", "her", "which",
-        "who", "whom", "whose", "what", "when", "where", "why", "how", "all", "each",
-        "every", "some", "any", "no", "more", "most", "such", "than", "then", "into",
-        "over", "under", "between", "through", "during", "before", "after", "above",
-        "below", "out", "off", "up", "down", "so", "if", "also", "very", "just"
-      ]);
-
-      const dictByLower = new Map();
-      vocabList.forEach(function(v) {
-        if (!v || !v.word) return;
-        const lower = String(v.word).trim().toLowerCase();
-        if (!lower) return;
-        if (!dictByLower.has(lower)) {
-          dictByLower.set(lower, {
-            word: String(v.word).trim(),
-            meaning: String(v.meaning || "").trim(),
-            category: String(v.category || "").trim()
-          });
-        }
-      });
-
-      const examMap = new Map();
-      const seenLower = new Set();
-
-      rounds.forEach(function(r, idx) {
-        const rKey = String(r.round || idx);
-        const qs = Array.isArray(r.questions) ? r.questions : [];
-        qs.forEach(function(q) {
-          if (String(q.subject || "").trim() !== "영어") return;
-
-          const rawText = [
-            q.stem || "",
-            q.passage || "",
-            Array.isArray(q.options) ? q.options.join(" ") : ""
-          ].join(" ");
-
-          const matches = rawText.match(/[A-Za-z][A-Za-z'-]{2,}/g) || [];
-          matches.forEach(function(token) {
-            const clean = token.replace(/^['-]+|['-]+$/g, "");
-            const lower = clean.toLowerCase();
-            if (lower.length < 3 || stopWords.has(lower)) return;
-            if (seenLower.has(lower) || examMap.has(lower)) return;
-
-            seenLower.add(lower);
-
-            const dictEntry = dictByLower.get(lower);
-            const hasCustom = Object.prototype.hasOwnProperty.call(customMeanings, lower);
-            const inDict = Boolean(dictEntry && dictEntry.meaning);
-            const koDef = Object.prototype.hasOwnProperty.call(koDictCache, lower) ? koDictCache[lower] : "";
-
-            let effectiveMeaning = "";
-            if (hasCustom) {
-              effectiveMeaning = customMeanings[lower];
-            } else if (inDict) {
-              effectiveMeaning = dictEntry.meaning;
-            } else if (koDef) {
-              effectiveMeaning = koDef;
-            }
-
-            examMap.set(lower, {
-              word: dictEntry ? dictEntry.word : lower,
-              lower: lower,
-              meaning: effectiveMeaning,
-              hasCustom: hasCustom,
-              sourceTag: rKey + " · 문 " + q.id
-            });
-          });
-        });
-      });
-
-      return Array.from(examMap.values());
-    }
-
-    function getWordMastery(word) {
-      const key = String(word || "").trim().toLowerCase();
-      return vocabMastery[key] || "UNSEEN";
-    }
-
-    function setWordMastery(word, status) {
-      const key = String(word || "").trim().toLowerCase();
-      if (!key) return;
-      if (!status || status === "UNSEEN") {
-        delete vocabMastery[key];
-      } else {
-        vocabMastery[key] = status;
-      }
-      saveVocabMastery();
-    }
-
-    function renderVocabCards(container) {
-      const examWords = buildExamOnlyVocabList();
-
-      const filteredWords = examWords.filter(function(item) {
-        const m = getWordMastery(item.word);
-        if (vocabMasteryFilter === "ALL") return true;
-        return m === vocabMasteryFilter;
-      });
-
-      const unseenCount = examWords.filter(function(x) { return getWordMastery(x.word) === "UNSEEN"; }).length;
-      const unknownCount = examWords.filter(function(x) { return getWordMastery(x.word) === "UNKNOWN"; }).length;
-      const knownCount = examWords.filter(function(x) { return getWordMastery(x.word) === "KNOWN"; }).length;
-
-      const toolbar = document.createElement("div");
-      toolbar.className = "vocab-toolbar";
-
-      const countSpan = document.createElement("span");
-      countSpan.className = "vocab-count";
-      countSpan.textContent =
-        "미분류 " + unseenCount + " · 모르는 단어 " + unknownCount + " · 아는 단어 " + knownCount;
-
-      toolbar.appendChild(countSpan);
-      container.appendChild(toolbar);
-
-      const vocabNavBottom = document.getElementById("vocabNavBottom");
-
-      if (filteredWords.length === 0) {
-        vocabNavBottom.style.display = "none";
-        const emptyCard = document.createElement("div");
-        emptyCard.className = "card";
-        emptyCard.textContent =
-          vocabMasteryFilter === "UNSEEN"
-            ? "아직 분류 안 한 단어가 없습니다. '모르는 단어' 탭에서 다시 외워보세요!"
-            : "해당 상태의 단어가 없습니다.";
-        container.appendChild(emptyCard);
-        return;
+      function cleanup() {
+        clearTimeout(timer);
+        delete window[cbName];
+        if (script.parentNode) script.parentNode.removeChild(script);
       }
 
-      let itemsToRender;
-      if (vocabSingleMode) {
-        if (vocabSingleIdx >= filteredWords.length) vocabSingleIdx = filteredWords.length - 1;
-        if (vocabSingleIdx < 0) vocabSingleIdx = 0;
-        itemsToRender = [filteredWords[vocabSingleIdx]];
-        vocabNavBottom.style.display = "flex";
-        document.getElementById("vocabPosText").textContent = (vocabSingleIdx + 1) + " / " + filteredWords.length + "단어";
-        document.getElementById("prevVocabBtn").disabled = vocabSingleIdx <= 0;
-        document.getElementById("nextVocabBtn").disabled = vocabSingleIdx >= filteredWords.length - 1;
-      } else {
-        vocabNavBottom.style.display = "none";
-        itemsToRender = filteredWords.slice(0, vocabShownCount);
-      }
-
-      itemsToRender.forEach(function(item, idx) {
-        if (!item.meaning) {
-          fetchKoreanMeaningIfNeeded(item.lower);
-        }
-
-        const lowerKey = item.lower;
-        const cardToggleKey = lowerKey + ":" + (vocabSingleMode ? vocabSingleIdx : idx);
-        const isOpen = Boolean(revealedVocabMap[cardToggleKey]);
-        const isEditing = Boolean(editingVocabMap[lowerKey]);
-        const mastery = getWordMastery(item.word);
-
-        const card = document.createElement("div");
-        card.className = "vocab-card" +
-          (vocabSingleMode ? " single-focus" : "") +
-          (mastery === "KNOWN" ? " is-known" : (mastery === "UNKNOWN" ? " is-unknown" : ""));
-
-        const top = document.createElement("div");
-        top.className = "vocab-top";
-
-        const badges = document.createElement("div");
-        badges.className = "vocab-badges";
-
-        if (item.hasCustom) {
-          const custBadge = document.createElement("span");
-          custBadge.className = "custom-tag";
-          custBadge.textContent = "직접 수정";
-          badges.appendChild(custBadge);
-        }
-
-        if (mastery === "KNOWN") {
-          const kBadge = document.createElement("span");
-          kBadge.className = "status-pill known";
-          kBadge.textContent = "아는 단어";
-          badges.appendChild(kBadge);
-        } else if (mastery === "UNKNOWN") {
-          const uBadge = document.createElement("span");
-          uBadge.className = "status-pill unknown";
-          uBadge.textContent = "모르는 단어";
-          badges.appendChild(uBadge);
-        }
-
-        const metaEl = document.createElement("span");
-        metaEl.className = "vocab-meta";
-        metaEl.textContent = item.sourceTag + " · " + (isOpen ? "뜻 보임" : "뜻 가림");
-
-        function toggleMeaning() {
-          if (isEditing) return;
-          revealedVocabMap[cardToggleKey] = !revealedVocabMap[cardToggleKey];
-          render();
-        }
-        metaEl.onclick = toggleMeaning;
-
-        top.appendChild(badges);
-        top.appendChild(metaEl);
-        card.appendChild(top);
-
-        const centerWordBox = document.createElement("div");
-        centerWordBox.className = "vocab-center";
-        centerWordBox.onclick = toggleMeaning;
-
-        const wordEl = document.createElement("span");
-        wordEl.className = "vocab-word";
-        wordEl.textContent = item.word || "";
-        centerWordBox.appendChild(wordEl);
-        card.appendChild(centerWordBox);
-
-        const meaningEl = document.createElement("div");
-        meaningEl.className = isOpen ? "vocab-meaning" : "vocab-meaning masked";
-        meaningEl.textContent = item.meaning || "한국어 뜻 조회 중... ('뜻 수정'으로 직접 입력 가능)";
-        meaningEl.onclick = toggleMeaning;
-        card.appendChild(meaningEl);
-
-        if (isEditing) {
-          const editBox = document.createElement("div");
-          editBox.className = "vocab-edit-box";
-
-          const input = document.createElement("input");
-          input.type = "text";
-          input.className = "ask-input";
-          input.style.width = "100%";
-          input.value = item.meaning || "";
-          input.placeholder = "뜻을 입력하세요 (예: ~할 여력이 되다, ~을 능가하다)";
-
-          const editBtns = document.createElement("div");
-          editBtns.style.display = "flex";
-          editBtns.style.gap = "6px";
-          editBtns.style.marginTop = "8px";
-
-          const saveBtn = document.createElement("button");
-          saveBtn.type = "button";
-          saveBtn.className = "btn primary";
-          saveBtn.style.padding = "5px 10px";
-          saveBtn.style.fontSize = "0.8rem";
-          saveBtn.textContent = "뜻 저장";
-          saveBtn.onclick = function() {
-            const val = input.value.trim();
-            if (val) {
-              customMeanings[lowerKey] = val;
-            } else {
-              delete customMeanings[lowerKey];
-            }
-            saveCustomMeanings();
-            editingVocabMap[lowerKey] = false;
-            revealedVocabMap[cardToggleKey] = true;
-            render();
-          };
-
-          const cancelEditBtn = document.createElement("button");
-          cancelEditBtn.type = "button";
-          cancelEditBtn.className = "btn";
-          cancelEditBtn.style.padding = "5px 10px";
-          cancelEditBtn.style.fontSize = "0.8rem";
-          cancelEditBtn.textContent = "취소";
-          cancelEditBtn.onclick = function() {
-            editingVocabMap[lowerKey] = false;
-            render();
-          };
-
-          editBtns.appendChild(saveBtn);
-          editBtns.appendChild(cancelEditBtn);
-          editBox.appendChild(input);
-          editBox.appendChild(editBtns);
-          card.appendChild(editBox);
-        }
-
-        const actions = document.createElement("div");
-        actions.className = "vocab-actions";
-
-        const editBtn = document.createElement("button");
-        editBtn.type = "button";
-        editBtn.className = "btn";
-        editBtn.style.padding = "6px 11px";
-        editBtn.style.fontSize = "0.82rem";
-        editBtn.textContent = isEditing ? "편집 중" : "뜻 수정";
-        editBtn.onclick = function(e) {
-          e.stopPropagation();
-          editingVocabMap[lowerKey] = !editingVocabMap[lowerKey];
-          render();
-        };
-
-        const knowBtn = document.createElement("button");
-        knowBtn.type = "button";
-        knowBtn.className = "btn" + (mastery === "KNOWN" ? " know-active" : "");
-        knowBtn.style.padding = "6px 11px";
-        knowBtn.style.fontSize = "0.82rem";
-        knowBtn.textContent = "알아요";
-        knowBtn.onclick = function(e) {
-          e.stopPropagation();
-          setWordMastery(item.word, mastery === "KNOWN" ? "UNSEEN" : "KNOWN");
-          render();
-        };
-
-        const unknowBtn = document.createElement("button");
-        unknowBtn.type = "button";
-        unknowBtn.className = "btn" + (mastery === "UNKNOWN" ? " unknow-active" : "");
-        unknowBtn.style.padding = "6px 11px";
-        unknowBtn.style.fontSize = "0.82rem";
-        unknowBtn.textContent = "몰라요";
-        unknowBtn.onclick = function(e) {
-          e.stopPropagation();
-          setWordMastery(item.word, mastery === "UNKNOWN" ? "UNSEEN" : "UNKNOWN");
-          render();
-        };
-
-        actions.appendChild(editBtn);
-        actions.appendChild(knowBtn);
-        actions.appendChild(unknowBtn);
-
-        if (mastery !== "UNSEEN") {
-          const resetBtn = document.createElement("button");
-          resetBtn.type = "button";
-          resetBtn.className = "btn";
-          resetBtn.style.padding = "6px 11px";
-          resetBtn.style.fontSize = "0.82rem";
-          resetBtn.textContent = "미분류로 되돌리기";
-          resetBtn.onclick = function(e) {
-            e.stopPropagation();
-            setWordMastery(item.word, "UNSEEN");
-            render();
-          };
-          actions.appendChild(resetBtn);
-        }
-
-        card.appendChild(actions);
-        container.appendChild(card);
-      });
-
-      if (!vocabSingleMode && filteredWords.length > vocabShownCount) {
-        const moreBtn = document.createElement("button");
-        moreBtn.type = "button";
-        moreBtn.className = "btn";
-        moreBtn.style.width = "100%";
-        moreBtn.style.marginTop = "4px";
-        moreBtn.textContent = "더 보기 (" + itemsToRender.length + " / " + filteredWords.length + ")";
-        moreBtn.onclick = function() {
-          vocabShownCount += vocabPageSize;
-          render();
-        };
-        container.appendChild(moreBtn);
-      }
-    }
-
-    function buildConceptPromptForItem(item) {
-      const q = item.q;
-      const subj = q.subject || "과목";
-      const opts = Array.isArray(q.options) ? q.options : [];
-      const focusOptText = (typeof item.focusOptIdx === "number" && opts[item.focusOptIdx])
-        ? opts[item.focusOptIdx]
-        : (typeof item.rec.ans[q.id] === "number" && opts[item.rec.ans[q.id]])
-          ? opts[item.rec.ans[q.id]]
-          : "";
-
-      if (subj.indexOf("국어") !== -1) {
-        return {
-          tag: "국어 · 표준어 규정",
-          question: focusOptText
-            ? "「" + focusOptText + "」는 표준어 규정에 적합한가? 이유는?"
-            : "문 「" + q.id + ". " + (q.stem || "") + "」의 핵심 어문·표준어 규정에 적합한지, 이유는 무엇인지 설명해 보세요."
-        };
-      }
-
-      if (subj.indexOf("영어") !== -1) {
-        if (isEnglishGrammarQuestion(q)) {
-          return {
-            tag: "영어 · 문법 포인트",
-            question: focusOptText
-              ? "「" + focusOptText + "」에서 어디가 틀렸는지?"
-              : "문 「" + q.id + ". " + (q.stem || "") + "」에서 어디가 틀렸는지?"
-          };
-        }
-        return {
-          tag: "영어 · 단어/어휘",
-          question: focusOptText
-            ? "「" + focusOptText + "」의 뜻과 쓰임은?"
-            : "문 「" + q.id + ". " + (q.stem || "") + "」의 핵심 단어 뜻과 쓰임은?"
-        };
-      }
-
-      if (isLawSubject(subj)) {
-        return {
-          tag: subj + " · 법적 근거",
-          question: focusOptText
-            ? "「" + focusOptText + "」와 관련해 왜 통보·판단할 수 있는지? 근거가 뭔지?"
-            : "문 「" + q.id + ". " + (q.stem || "") + "」에서 왜 통보·판단할 수 있는지? 근거가 뭔지?"
-        };
-      }
-
-      return {
-        tag: subj + " · 핵심 확인",
-        question: focusOptText
-          ? "「" + focusOptText + "」와 관련된 핵심 내용은 무엇인가? 이유는?"
-          : "문 「" + q.id + ". " + (q.stem || "") + "」의 핵심 내용은 무엇인가? 이유는?"
+      window[cbName] = function(payload) {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        onSuccess(payload);
       };
-    }
 
-    function collectConceptDrillItems() {
-      const list = [];
-      rounds.forEach(function(r, idx) {
-        const rKey = String(r.round || idx);
-        const rec = getRec(rKey);
-        const qs = Array.isArray(r.questions) ? r.questions : [];
-        qs.forEach(function(q) {
-          if (subFilter !== "ALL" && q.subject !== subFilter) return;
-          const wrong = isQuestionWrong(rec, q);
-          const markedIndices = getMarkedOptionIndices(rec, q.id);
-          const unsureIdx = markedIndices.find(function(oIdx) {
-            return rec.optMarks && rec.optMarks[q.id] && rec.optMarks[q.id][oIdx] === "unsure";
-          });
-          const ruledIdx = markedIndices.find(function(oIdx) {
-            return rec.optMarks && rec.optMarks[q.id] && rec.optMarks[q.id][oIdx] === "ruled";
-          });
+      const query = new URLSearchParams(Object.assign({}, params, {
+        callback: cbName,
+        _: Date.now()
+      }));
 
-          if (!wrong && markedIndices.length === 0) return;
-
-          const focusOptIdx = wrong
-            ? rec.ans[q.id]
-            : (typeof unsureIdx === "number" ? unsureIdx : ruledIdx);
-
-          list.push({
-            id: rKey + ":" + q.id,
-            roundObj: r,
-            rKey: rKey,
-            rec: rec,
-            q: q,
-            focusOptIdx: focusOptIdx
-          });
-        });
-      });
-      return list;
-    }
-
-    function renderConceptDrillList(container) {
-      const items = collectConceptDrillItems();
-      if (items.length === 0) {
-        container.innerHTML = '<div class="card">개념 질문을 만들 오답 또는 아리송/제외 선지가 없습니다.</div>';
-        return;
-      }
-
-      items.forEach(function(cur) {
-        const promptInfo = buildConceptPromptForItem(cur);
-        const savedEntry = drillAnswers[cur.id] || { myNote: "", revealed: false };
-
-        const ansText = (cur.q.options && typeof cur.q.answer === "number" && cur.q.options[cur.q.answer])
-          ? cur.q.options[cur.q.answer]
-          : (Number(cur.q.answer || 0) + 1) + "번";
-        const expText = Array.isArray(cur.q.explanations) && cur.q.explanations.length > 0
-          ? cur.q.explanations.join("\n")
-          : "해설 데이터가 없습니다.";
-        const conceptText = cur.q.concept ? ("\n핵심 개념: " + cur.q.concept) : "";
-
-        const card = document.createElement("div");
-        card.className = "drill-card";
-
-        const top = document.createElement("div");
-        top.className = "drill-top";
-        top.innerHTML =
-          '<span class="drill-badge">' + promptInfo.tag + '</span>' +
-          '<span class="nav-pos"><span class="round-badge">' + cur.rKey + '</span>문 ' + cur.q.id + '. [' + (cur.q.subject || '') + ']</span>';
-        card.appendChild(top);
-
-        const qEl = document.createElement("div");
-        qEl.className = "drill-q";
-        qEl.textContent = promptInfo.question;
-        card.appendChild(qEl);
-
-        const subEl = document.createElement("div");
-        subEl.className = "drill-sub";
-        subEl.textContent = cur.q.stem || "";
-        card.appendChild(subEl);
-
-        const ta = document.createElement("textarea");
-        ta.className = "ask-input";
-        ta.rows = 2;
-        ta.style.width = "100%";
-        ta.style.resize = "vertical";
-        ta.placeholder = "떠오른 답이나 근거를 짧게 메모해 보세요...";
-        ta.value = savedEntry.myNote || "";
-        ta.oninput = function(e) {
-          drillAnswers[cur.id] = {
-            myNote: e.target.value,
-            revealed: Boolean(drillAnswers[cur.id] && drillAnswers[cur.id].revealed)
-          };
-          saveDrillAnswers();
-        };
-        card.appendChild(ta);
-
-        const btnRow = document.createElement("div");
-        btnRow.style.display = "flex";
-        btnRow.style.gap = "6px";
-        btnRow.style.marginTop = "8px";
-
-        const revealBtn = document.createElement("button");
-        revealBtn.type = "button";
-        revealBtn.className = "btn primary";
-        revealBtn.textContent = savedEntry.revealed ? "해설 접기" : "모범 해설 보기";
-
-        const noteBox = document.createElement("div");
-        noteBox.className = "drill-note";
-        noteBox.style.display = savedEntry.revealed ? "block" : "none";
-        noteBox.textContent = "정답: " + ansText + "\n" + expText + conceptText;
-
-        revealBtn.onclick = function() {
-          const nextRev = noteBox.style.display === "none";
-          noteBox.style.display = nextRev ? "block" : "none";
-          revealBtn.textContent = nextRev ? "해설 접기" : "모범 해설 보기";
-          drillAnswers[cur.id] = {
-            myNote: ta.value,
-            revealed: nextRev
-          };
-          saveDrillAnswers();
-        };
-
-        btnRow.appendChild(revealBtn);
-        card.appendChild(btnRow);
-        card.appendChild(noteBox);
-        container.appendChild(card);
-      });
-    }
-
-    window.onExamLoaded = function(data) {
-      loaded = true;
-      try {
-        if (!data || data.ok === false || data.error) {
-          showError("데이터 오류: " + ((data && data.error) || "응답이 비어 있습니다."));
-          return;
-        }
-        rounds = Array.isArray(data.rounds) ? data.rounds : [];
-        vocabList = Array.isArray(data.vocab) ? data.vocab : [];
-
-        rounds.sort(function(a, b) {
-          const dateA = String((a && a.date) || "").trim();
-          const dateB = String((b && b.date) || "").trim();
-          if (dateA && dateB && dateA !== dateB) {
-            return dateB.localeCompare(dateA);
-          }
-          const roundA = String((a && a.round) || "").trim();
-          const roundB = String((b && b.round) || "").trim();
-          return roundB.localeCompare(roundA, "ko", { numeric: true });
-        });
-        
-        const serverVocabState = (data && data.vocabState && typeof data.vocabState === "object")
-          ? data.vocabState
-          : {};
-        const serverMastery = (serverVocabState.mastery && typeof serverVocabState.mastery === "object")
-          ? serverVocabState.mastery
-          : {};
-        const serverCustom = (serverVocabState.customMeanings && typeof serverVocabState.customMeanings === "object")
-          ? serverVocabState.customMeanings
-          : {};
-
-        vocabMastery = Object.assign({}, vocabMastery, serverMastery);
-        customMeanings = Object.assign({}, customMeanings, serverCustom);
-
-        const serverDrillState = (data && data.drillState && typeof data.drillState === "object")
-          ? data.drillState
-          : {};
-        drillAnswers = Object.assign({}, drillAnswers, serverDrillState);
-
-        try {
-          localStorage.setItem(VOCAB_MASTERY_KEY, JSON.stringify(vocabMastery));
-          localStorage.setItem(CUSTOM_MEANINGS_KEY, JSON.stringify(customMeanings));
-          localStorage.setItem(DRILL_STATE_KEY, JSON.stringify(drillAnswers));
-        } catch (e) {}
-
-        rounds.forEach(function(r, idx) {
-          const key = String(r.round || idx);
-          records[key] = mergeRoundRecord(r.userRecord, records[key]);
-        });
-        try { localStorage.setItem(STORE_KEY, JSON.stringify(records)); } catch (e) {}
-
-        if (rounds.length === 0) {
-          showError("구글 드라이브 '9급_고용노동직_모의고사' 폴더 안에 회차 .json 파일이 없습니다.");
-          return;
-        }
-
-        document.getElementById("statusText").textContent =
-          "연동 완료 · " + rounds.length + "회차 · 사전 " + vocabList.length + "개";
-
-        const sel = document.getElementById("roundSel");
-        sel.innerHTML = "";
-        rounds.forEach(function(r, i) {
-          const op = document.createElement("option");
-          op.value = String(i);
-          op.textContent = (r.round || ((i + 1) + "회차")) + (r.date ? " (" + r.date + ")" : "");
-          sel.appendChild(op);
-        });
-        rIdx = 0;
-        sel.value = "0";
-        resetViewFiltersForRoundChange();
-        render();
-      } catch (err) {
-        showError("화면 렌더링 오류: " + (err && err.message ? err.message : String(err)));
-      }
-    };
-
-    function buildQuestionPrompt(roundObj, q, userAnsIdx, questionText) {
-      const opts = Array.isArray(q.options) ? q.options.join("\n") : "";
-      const exps = Array.isArray(q.explanations) ? q.explanations.join("\n") : "";
-      const pickedText = (typeof userAnsIdx === "number" && q.options && q.options[userAnsIdx])
-        ? q.options[userAnsIdx]
-        : "미선택";
-      const ansText = (q.options && typeof q.answer === "number" && q.options[q.answer])
-        ? q.options[q.answer]
-        : (Number(q.answer || 0) + 1) + "번";
-
-      return [
-        "국가직 9급 고용노동직 모의고사 문항 추가 질문입니다.",
-        "회차: " + (roundObj.round || ""),
-        "과목: " + (q.subject || ""),
-        "문항: 문 " + q.id + ". " + (q.stem || ""),
-        !isDuplicatePassage(q.stem, q.passage) ? "지문:\n" + q.passage : "",
-        "선택지:\n" + opts,
-        "내가 고른 답: " + pickedText,
-        "정답: " + ansText,
-        "기존 해설:\n" + exps,
-        q.concept ? "핵심 개념: " + q.concept : "",
-        "\n추가 질문: " + questionText
-      ].filter(Boolean).join("\n");
-    }
-
-    async function askGeminiAboutQuestion(apiKey, promptText) {
-      const models = ["gemini-3.5-flash-lite", "gemini-3.8-flash"];
-      let lastErr = null;
-      for (let i = 0; i < models.length; i++) {
-        const model = models[i];
-        const url = "https://generativelanguage.googleapis.com/v1beta/models/" +
-          encodeURIComponent(model) + ":generateContent?key=" + encodeURIComponent(apiKey);
-        const resp = await fetch(url, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ contents: [{ parts: [{ text: promptText }] }] })
-        });
-        const data = await resp.json().catch(function() { return {}; });
-        if (resp.ok) {
-          const text =
-            data && data.candidates && data.candidates[0] && data.candidates[0].content &&
-            data.candidates[0].content.parts && data.candidates[0].content.parts[0] &&
-            data.candidates[0].content.parts[0].text;
-          if (text) return text.trim();
-          throw new Error("답변 내용이 비어 있습니다.");
-        }
-        lastErr = new Error((data && data.error && data.error.message) || ("HTTP " + resp.status));
-        if (resp.status !== 503 && resp.status !== 429) throw lastErr;
-      }
-      throw lastErr || new Error("질문 답변에 실패했습니다.");
-    }
-
-    function setOptionMark(rec, qId, oIdx, targetMark) {
-      if (!rec.optMarks[qId]) rec.optMarks[qId] = {};
-      if (targetMark) rec.optMarks[qId][oIdx] = targetMark;
-      else delete rec.optMarks[qId][oIdx];
-    }
-
-    function handleSequentialOptionClick(rKey, rec, qId, oIdx) {
-      if (isQuestionRevealed(rec, qId)) return;
-      if (!rec.optMarks[qId]) rec.optMarks[qId] = {};
-      const currentMark = rec.optMarks[qId][oIdx] || "";
-      const isSelectedAns = rec.ans[qId] === oIdx;
-
-      if (currentMark === "unsure") {
-        setOptionMark(rec, qId, oIdx, "ruled");
-      } else if (currentMark === "ruled") {
-        setOptionMark(rec, qId, oIdx, "");
-      } else if (isSelectedAns) {
-        delete rec.ans[qId];
-        setOptionMark(rec, qId, oIdx, "unsure");
-      } else {
-        delete rec.optMarks[qId][oIdx];
-        rec.ans[qId] = oIdx;
-        if (singleMode) rec.singleGraded[qId] = true;
-      }
-
-      saveRoundRecordLocalOnly(rKey, rec);
-      render();
-    }
-
-    function attachSwipeMarkHandlers(btn, rKey, rec, qId, oIdx) {
-      let startX = 0;
-      let startY = 0;
-      let swiped = false;
-
-      function applySwipeResult(dx) {
-        if (Math.abs(dx) < 42) return false;
-        swiped = true;
-        const nextMark = dx > 0 ? "ruled" : "unsure";
-        if (!rec.optMarks[qId]) rec.optMarks[qId] = {};
-        if (rec.optMarks[qId][oIdx] === nextMark) delete rec.optMarks[qId][oIdx];
-        else rec.optMarks[qId][oIdx] = nextMark;
-        saveRoundRecordLocalOnly(rKey, rec);
-        render();
-        return true;
-      }
-
-      btn.addEventListener("touchstart", function(e) {
-        if (!e.touches || !e.touches[0]) return;
-        startX = e.touches[0].clientX;
-        startY = e.touches[0].clientY;
-        swiped = false;
-      }, { passive: true });
-
-      btn.addEventListener("touchmove", function(e) {
-        if (!e.touches || !e.touches[0]) return;
-        const dx = e.touches[0].clientX - startX;
-        const dy = e.touches[0].clientY - startY;
-        if (Math.abs(dx) > 15 && Math.abs(dx) > Math.abs(dy) * 1.3) {
-          btn.style.transform = "translateX(" + Math.max(-36, Math.min(36, dx * 0.35)) + "px)";
-        }
-      }, { passive: true });
-
-      btn.addEventListener("touchend", function(e) {
-        btn.style.transform = "";
-        if (!e.changedTouches || !e.changedTouches[0]) return;
-        const dx = e.changedTouches[0].clientX - startX;
-        const dy = e.changedTouches[0].clientY - startY;
-        if (Math.abs(dx) > Math.abs(dy) * 1.2) applySwipeResult(dx);
-      });
-
-      btn.onclick = function() {
-        if (swiped) {
-          swiped = false;
-          return;
-        }
-        handleSequentialOptionClick(rKey, rec, qId, oIdx);
+      script.src = API_URL + "?" + query.toString();
+      script.onerror = function() {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        onFail("Apps Script 호출에 실패했습니다.");
       };
+
+      document.body.appendChild(script);
     }
 
-    function collectEntriesForView() {
-      if (activeTab === "SOLVE") {
-        const r = rounds[rIdx];
-        if (!r) return [];
-        const rKey = String(r.round || rIdx);
-        const rec = getRec(rKey);
-        const qs = Array.isArray(r.questions) ? r.questions : [];
-        return qs
-          .filter(function(q) { return subFilter === "ALL" || q.subject === subFilter; })
-          .map(function(q) { return { roundObj: r, rKey: rKey, rec: rec, q: q, onlyMarkedOptions: false }; });
+    // 선택된 회차 1개만 로드
+    function loadRound(targetRound) {
+      showLoading(targetRound ? targetRound + " 문제를 불러오는 중입니다..." : "최신 회차 문제를 불러오는 중입니다...");
+
+      const reqParams = { view: "round" };
+      if (targetRound) {
+        reqParams.round = targetRound;
       }
 
-      const collected = [];
-      rounds.forEach(function(r, idx) {
-        const rKey = String(r.round || idx);
-        const rec = getRec(rKey);
-        const qs = Array.isArray(r.questions) ? r.questions : [];
-        qs.forEach(function(q) {
-          if (subFilter !== "ALL" && q.subject !== subFilter) return;
-          if (reviewFilter === "MARKED_OPT" && !hasMarkedOption(rec, q.id)) return;
-          if (reviewFilter === "WRONG" && !isQuestionWrong(rec, q)) return;
-          collected.push({
-            roundObj: r,
-            rKey: rKey,
-            rec: rec,
-            q: q,
-            onlyMarkedOptions: reviewFilter === "MARKED_OPT"
-          });
+      fetchJsonp(reqParams, function(data) {
+        if (!data || data.error) {
+          showError((data && data.error) || "응답 데이터가 올바르지 않습니다.");
+          return;
+        }
+
+        // 백엔드가 전체 rounds 배열을 내려보내더라도 현재 선택한 회차 1개만 추출해 메모리 절약
+        let pickedRound = null;
+        if (data.roundData) {
+          pickedRound = data.roundData;
+        } else if (Array.isArray(data.rounds) && data.rounds.length > 0) {
+          if (targetRound) {
+            pickedRound = data.rounds.find(function(r) { return String(r.round) === String(targetRound); }) || data.rounds[0];
+          } else {
+            pickedRound = data.rounds[0];
+          }
+        } else if (Array.isArray(data.questions)) {
+          pickedRound = data;
+        }
+
+        if (!pickedRound || !Array.isArray(pickedRound.questions)) {
+          showError("회차 문제 데이터가 비어 있습니다.");
+          return;
+        }
+
+        // 한국사 문항이 섞여 있더라도 방어적으로 필터링
+        pickedRound = Object.assign({}, pickedRound, {
+          questions: pickedRound.questions.filter(function(q) { return q.subject !== "한국사"; })
         });
+
+        activeRound = pickedRound;
+        selectedRoundKey = String(pickedRound.round || targetRound || "04회차");
+
+        if (Array.isArray(data.roundsMeta) && data.roundsMeta.length > 0) {
+          roundList = data.roundsMeta;
+        } else if (Array.isArray(data.rounds) && data.rounds.length > 0) {
+          roundList = data.rounds.map(function(r, idx) {
+            return {
+              round: String(r.round || ((idx + 1) + "회차")),
+              title: r.title || r.round || ((idx + 1) + "회차")
+            };
+          });
+        } else if (!roundList.length) {
+          roundList = [{ round: selectedRoundKey, title: pickedRound.title || selectedRoundKey }];
+        }
+
+        syncRoundSelect();
+        document.getElementById("statusText").textContent = selectedRoundKey + " (" + activeRound.questions.length + "문항)";
+        render();
+      }, function(errMsg) {
+        showError(errMsg);
       });
-      return collected;
+    }
+
+    function syncRoundSelect() {
+      const sel = document.getElementById("roundSel");
+      sel.innerHTML = roundList.map(function(item) {
+        const val = String(item.round);
+        const selAttr = val === selectedRoundKey ? " selected" : "";
+        return '<option value="' + escText(val) + '"' + selAttr + ">" + escText(val) + "</option>";
+      }).join("");
     }
 
     function render() {
-      const isSolve = activeTab === "SOLVE";
-      const showEngSubBar = !isSolve && subFilter === "영어";
-      const showVocabMasteryBar = showEngSubBar && engSubMode === "VOCAB";
+      if (!activeRound) return;
+      const rKey = selectedRoundKey;
+      const rec = getRec(rKey);
+      const qs = Array.isArray(activeRound.questions) ? activeRound.questions : [];
 
-      document.getElementById("solveTabBtn").classList.toggle("active", isSolve);
-      document.getElementById("reviewTabBtn").classList.toggle("active", !isSolve);
-      document.getElementById("solveControls").style.display = isSolve ? "block" : "none";
-      document.getElementById("reviewControls").style.display = isSolve ? "none" : "block";
-      document.getElementById("engSubModeBar").style.display = showEngSubBar ? "flex" : "none";
-      document.getElementById("vocabMasteryBar").style.display = showVocabMasteryBar ? "flex" : "none";
-      document.getElementById("solveFooter").style.display = isSolve ? "flex" : "none";
-      document.getElementById("singleModeBtn").classList.toggle("active", singleMode);
-      document.getElementById("vocabSingleBtn").classList.toggle("active", vocabSingleMode);
-
-      document.querySelectorAll("#reviewControls .chip[data-rev-filter]").forEach(function(btn) {
-        btn.classList.toggle("active", btn.getAttribute("data-rev-filter") === reviewFilter);
-      });
-
-      document.querySelectorAll("#engSubModeBar .chip[data-eng-mode]").forEach(function(btn) {
-        btn.classList.toggle("active", btn.getAttribute("data-eng-mode") === engSubMode);
-      });
-
-      document.querySelectorAll("#vocabMasteryBar .chip[data-mastery]").forEach(function(btn) {
-        btn.classList.toggle("active", btn.getAttribute("data-mastery") === vocabMasteryFilter);
-      });
-
-      const currentRound = rounds[rIdx];
-      if (isSolve && currentRound) {
-        document.getElementById("titleText").textContent = currentRound.title || String(currentRound.round || rIdx);
-      } else if (!isSolve) {
-        document.getElementById("titleText").textContent = "복습 · 회차별 모아보기";
-      }
+      document.getElementById("titleText").textContent = activeRound.title || ("9급 고용노동직 모의고사 (" + rKey + ")");
 
       const scoreBox = document.getElementById("scoreBox");
-      if (isSolve && currentRound) {
-        const rKey = String(currentRound.round || rIdx);
-        const rec = getRec(rKey);
-        const qs = Array.isArray(currentRound.questions) ? currentRound.questions : [];
-        if (rec.graded && qs.length > 0) {
-          let ok = 0;
-          qs.forEach(function(q) { if (rec.ans[q.id] === q.answer) ok++; });
-          const pt = Math.round((ok / qs.length) * 100);
-          scoreBox.style.display = "block";
-          scoreBox.innerHTML = "<strong>" + rKey + " 채점 결과: " + pt + "점 (" + ok + " / " + qs.length + "문항 정답)</strong>";
-        } else {
-          scoreBox.style.display = "none";
-        }
+      if (rec.graded && qs.length > 0) {
+        let okCnt = 0;
+        qs.forEach(function(q) {
+          if (rec.ans[q.id] === q.answer) okCnt++;
+        });
+        const pt = Math.round((okCnt / qs.length) * 100);
+        scoreBox.style.display = "block";
+        scoreBox.innerHTML = "<b>" + escText(rKey) + " 채점 결과: " + pt + "점 (" + okCnt + " / " + qs.length + ")</b>";
       } else {
         scoreBox.style.display = "none";
       }
 
-      const singleNavBottom = document.getElementById("singleNavBottom");
-      const vocabNavBottom = document.getElementById("vocabNavBottom");
-      const list = document.getElementById("list");
-      list.innerHTML = "";
+      let viewQs = qs.slice();
+      if (subFilter !== "ALL") {
+        viewQs = viewQs.filter(function(q) { return q.subject === subFilter; });
+      }
+      if (wrongOnly && rec.graded) {
+        viewQs = viewQs.filter(function(q) { return rec.ans[q.id] !== q.answer; });
+      }
 
-      if (showVocabMasteryBar) {
-        singleNavBottom.style.display = "none";
-        renderVocabCards(list);
+      const container = document.getElementById("viewContainer");
+      if (!viewQs.length) {
+        container.innerHTML = '<div class="card">표시할 문제가 없습니다.</div>';
         return;
       }
 
-      vocabNavBottom.style.display = "none";
+      container.innerHTML = viewQs.map(function(q) {
+        const isHidden = hideAllQuestions || Boolean(hiddenMap[q.id]);
+        const isReviewOpen = Boolean(openReviewMap[q.id]);
+        const savedNote = rec.notes[q.id] || "";
 
-      if (!isSolve && reviewFilter === "CONCEPT_Q") {
-        singleNavBottom.style.display = "none";
-        renderConceptDrillList(list);
-        return;
-      }
+        const optsHtml = (Array.isArray(q.options) ? q.options : []).map(function(o, i) {
+          let cls = "opt";
+          if (rec.ans[q.id] === i) cls += " sel";
+          if (rec.graded) {
+            if (i === q.answer) cls += " ok";
+            else if (rec.ans[q.id] === i) cls += " bad";
+          }
+          const disAttr = rec.graded ? " disabled" : "";
+          return '<button class="' + cls + '"' + disAttr + ' type="button" onclick="choose(' + q.id + "," + i + ')">' +
+            formatUnderline(o) +
+          "</button>";
+        }).join("");
 
-      const filtered = collectEntriesForView();
-      if (filtered.length === 0) {
-        singleNavBottom.style.display = "none";
-        list.innerHTML = '<div class="card">표시할 항목이 없습니다.</div>';
-        return;
-      }
+        const expsHtml = (Array.isArray(q.explanations) ? q.explanations : []).map(function(x) {
+          return '<div style="margin-top:4px;">' + formatUnderline(x) + "</div>";
+        }).join("");
 
-      let itemsToRender = filtered;
-      if (isSolve && singleMode) {
-        if (singleIdx >= filtered.length) singleIdx = filtered.length - 1;
-        if (singleIdx < 0) singleIdx = 0;
-        itemsToRender = [filtered[singleIdx]];
-        singleNavBottom.style.display = "flex";
-        document.getElementById("singlePosText").textContent = (singleIdx + 1) + " / " + filtered.length + "문제";
-        document.getElementById("prevQBtn").disabled = singleIdx <= 0;
-        document.getElementById("nextQBtn").disabled = singleIdx >= filtered.length - 1;
+        const ansNo = Number(q.answer || 0) + 1;
+
+        return '<div class="card' + (rec.graded ? " graded" : "") + (isHidden ? " q-hidden" : "") + '" id="q-card-' + q.id + '">' +
+          '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">' +
+            '<div style="font-weight:700;">문 ' + escText(q.id) + ". [" + escText(q.subject || "") + "]</div>" +
+            '<button class="mini-btn" type="button" onclick="toggleQuestionBody(' + q.id + ')">' +
+              (isHidden ? "문제 보기" : "문제 숨기기") +
+            "</button>" +
+          "</div>" +
+
+          '<div class="q-hidden-notice">문항 내용이 숨겨져 있습니다. 선지 번호나 복습질문을 떠올린 뒤 <b>문제 보기</b>를 눌러 확인하세요.</div>' +
+
+          '<div class="q-body">' +
+            '<div style="margin-top:6px;">' + formatUnderline(q.stem || "") + "</div>" +
+            (q.passage ? '<div class="passage">' + formatUnderline(q.passage) + "</div>" : "") +
+            optsHtml +
+            '<div class="exp">' +
+              '<div style="font-weight:700;">정답: ' + ansNo + "번</div>" +
+              expsHtml +
+            "</div>" +
+          "</div>" +
+
+          '<div class="review-wrap">' +
+            '<button class="mini-btn' + (isReviewOpen ? " active" : "") + '" type="button" onclick="toggleReviewBox(' + q.id + ')">' +
+              (isReviewOpen ? "▴ 복습질문 닫기" : "▾ 복습질문") +
+              (savedNote.trim() ? " ●" : "") +
+            "</button>" +
+            '<div class="review-box' + (isReviewOpen ? " open" : "") + '" id="rev-box-' + q.id + '">' +
+              '<textarea class="review-textarea" placeholder="이 문제에서 다시 확인할 복습질문이나 메모를 적어두세요..." oninput="saveNote(' + q.id + ', this.value)">' + escText(savedNote) + "</textarea>" +
+              '<div class="review-meta">' +
+                "<span>브라우저에 자동 저장됩니다</span>" +
+                '<button class="mini-btn" type="button" onclick="clearNote(' + q.id + ')">메모 지우기</button>' +
+              "</div>" +
+            "</div>" +
+          "</div>" +
+        "</div>";
+      }).join("");
+    }
+
+    function toggleQuestionBody(qId) {
+      if (hideAllQuestions) {
+        hideAllQuestions = false;
+        document.getElementById("hideAllBtn").classList.remove("active");
+        Object.keys(hiddenMap).forEach(function(k) { hiddenMap[k] = false; });
+        hiddenMap[qId] = false;
       } else {
-        singleNavBottom.style.display = "none";
+        hiddenMap[qId] = !hiddenMap[qId];
       }
-
-      itemsToRender.forEach(function(entry) {
-        const r = entry.roundObj;
-        const rKey = entry.rKey;
-        const rec = entry.rec;
-        const q = entry.q;
-        const onlyMarkedOptions = entry.onlyMarkedOptions;
-        const revealed = isQuestionRevealed(rec, q.id) || !isSolve;
-
-        const card = document.createElement("div");
-        card.className = revealed ? "card graded" : "card";
-        card.id = "q-card-" + rKey + "-" + q.id;
-
-        const head = document.createElement("div");
-        head.style.fontWeight = "700";
-
-        if (!isSolve) {
-          const badge = document.createElement("span");
-          badge.className = "round-badge";
-          badge.textContent = rKey;
-          head.appendChild(badge);
-        }
-
-        const headText = document.createElement("span");
-        headText.textContent = "문 " + q.id + ". [" + (q.subject || "") + "] " + (q.stem || "");
-        head.appendChild(headText);
-        card.appendChild(head);
-
-        if (!isDuplicatePassage(q.stem, q.passage)) {
-          const ps = document.createElement("div");
-          ps.style.whiteSpace = "pre-line";
-          ps.style.background = "#f8fafc";
-          ps.style.borderLeft = "3px solid #94a3b8";
-          ps.style.padding = "10px 12px";
-          ps.style.marginTop = "8px";
-          ps.style.fontSize = "0.9rem";
-          ps.textContent = q.passage;
-          card.appendChild(ps);
-        }
-
-        const qMarks = (rec.optMarks && rec.optMarks[q.id]) || {};
-        const allOptions = Array.isArray(q.options) ? q.options : [];
-        const visibleOptions = onlyMarkedOptions
-          ? allOptions.map(function(optText, idx) { return { optText: optText, oIdx: idx }; })
-              .filter(function(item) { return qMarks[item.oIdx] === "ruled" || qMarks[item.oIdx] === "unsure"; })
-          : allOptions.map(function(optText, idx) { return { optText: optText, oIdx: idx }; });
-
-        visibleOptions.forEach(function(item) {
-          const optText = item.optText;
-          const oIdx = item.oIdx;
-          const wrap = document.createElement("div");
-          wrap.className = "opt-wrap";
-
-          const btn = document.createElement("button");
-          btn.type = "button";
-          btn.className = "opt";
-          if (rec.ans[q.id] === oIdx) btn.classList.add("sel");
-
-          if (revealed) {
-            if (oIdx === q.answer) btn.classList.add("ok");
-            else if (rec.ans[q.id] === oIdx) btn.classList.add("bad");
-          }
-          btn.disabled = isQuestionRevealed(rec, q.id);
-
-          const labelSpan = document.createElement("span");
-          labelSpan.textContent = optText;
-          btn.appendChild(labelSpan);
-
-          const markState = qMarks[oIdx];
-          if (markState === "ruled" || markState === "unsure") {
-            const rightBox = document.createElement("span");
-            rightBox.className = "opt-right";
-            const dot = document.createElement("span");
-            dot.className = "mark-dot " + (markState === "ruled" ? "ruled" : "unsure");
-            rightBox.appendChild(dot);
-            btn.appendChild(rightBox);
-          }
-
-          attachSwipeMarkHandlers(btn, rKey, rec, q.id, oIdx);
-          wrap.appendChild(btn);
-          card.appendChild(wrap);
-        });
-
-        const exp = document.createElement("div");
-        exp.className = "exp";
-
-        const ansLine = document.createElement("div");
-        ansLine.style.fontWeight = "700";
-        ansLine.style.marginBottom = "6px";
-        const isCorrect = rec.ans[q.id] === q.answer;
-        ansLine.textContent = "정답: " + (Number(q.answer || 0) + 1) + "번" +
-          (typeof rec.ans[q.id] === "number" ? (isCorrect ? " (정답)" : " (오답)") : "");
-        exp.appendChild(ansLine);
-
-        (Array.isArray(q.explanations) ? q.explanations : []).forEach(function(line) {
-          const d = document.createElement("div");
-          d.style.marginBottom = "4px";
-          d.textContent = line;
-          exp.appendChild(d);
-        });
-
-        if (q.concept) {
-          const c = document.createElement("div");
-          c.style.marginTop = "8px";
-          c.style.padding = "8px 10px";
-          c.style.background = "#f8fafc";
-          c.style.borderRadius = "6px";
-          c.style.fontSize = "0.85rem";
-          c.textContent = "핵심 개념: " + q.concept;
-          exp.appendChild(c);
-        }
-
-        if (isSolve && singleMode) {
-          const askBox = document.createElement("div");
-          askBox.className = "ask-box";
-
-          const askTitle = document.createElement("div");
-          askTitle.style.fontWeight = "700";
-          askTitle.style.fontSize = "0.85rem";
-          askTitle.textContent = "해설이 이해가 안 가나요? 추가 질문하기";
-          askBox.appendChild(askTitle);
-
-          const askRow = document.createElement("div");
-          askRow.className = "ask-row";
-
-          const askInput = document.createElement("input");
-          askInput.type = "text";
-          askInput.className = "ask-input";
-          askInput.placeholder = "예) 이 선지가 틀린 근거를 더 쉽게 설명해줘";
-
-          const askSendBtn = document.createElement("button");
-          askSendBtn.type = "button";
-          askSendBtn.className = "btn primary";
-          askSendBtn.style.padding = "7px 10px";
-          askSendBtn.style.fontSize = "0.82rem";
-          askSendBtn.textContent = "질문";
-
-          const copyPromptBtn = document.createElement("button");
-          copyPromptBtn.type = "button";
-          copyPromptBtn.className = "btn";
-          copyPromptBtn.style.padding = "7px 10px";
-          copyPromptBtn.style.fontSize = "0.82rem";
-          copyPromptBtn.textContent = "복사";
-
-          askRow.appendChild(askInput);
-          askRow.appendChild(askSendBtn);
-          askRow.appendChild(copyPromptBtn);
-          askBox.appendChild(askRow);
-
-          const qaList = Array.isArray(rec.qa[q.id]) ? rec.qa[q.id] : [];
-          const qaContainer = document.createElement("div");
-
-          function paintQaHistory() {
-            qaContainer.innerHTML = "";
-            qaList.forEach(function(entry) {
-              const box = document.createElement("div");
-              box.className = "ask-reply";
-              box.innerHTML = "<strong>Q.</strong> " + entry.q + "\n<strong>A.</strong> " + entry.a;
-              qaContainer.appendChild(box);
-            });
-          }
-          paintQaHistory();
-          askBox.appendChild(qaContainer);
-
-          copyPromptBtn.onclick = function() {
-            const questionText = askInput.value.trim() || "이 문제의 정답 근거와 오답 선지가 틀린 이유를 자세히 설명해 주세요.";
-            const fullPrompt = buildQuestionPrompt(r, q, rec.ans[q.id], questionText);
-            if (navigator.clipboard && navigator.clipboard.writeText) {
-              navigator.clipboard.writeText(fullPrompt).then(function() {
-                alert("질문 프롬프트를 복사했습니다.");
-              }).catch(function() {
-                prompt("복사해서 질문해 주세요:", fullPrompt);
-              });
-            } else {
-              prompt("복사해서 질문해 주세요:", fullPrompt);
-            }
-          };
-
-          askSendBtn.onclick = async function() {
-            const questionText = askInput.value.trim();
-            if (!questionText) {
-              alert("질문 내용을 먼저 입력해 주세요.");
-              askInput.focus();
-              return;
-            }
-            const savedKey = localStorage.getItem(ASK_KEY_STORAGE) || "";
-            if (!savedKey) {
-              const fullPrompt = buildQuestionPrompt(r, q, rec.ans[q.id], questionText);
-              if (navigator.clipboard && navigator.clipboard.writeText) {
-                navigator.clipboard.writeText(fullPrompt).catch(function() {});
-              }
-              alert("질문 API 키가 없어 프롬프트를 복사했습니다. 상단 'API' 버튼에 키를 넣으면 바로 답변을 받을 수 있습니다.");
-              return;
-            }
-
-            askSendBtn.disabled = true;
-            askSendBtn.textContent = "답변 중...";
-            try {
-              const fullPrompt = buildQuestionPrompt(r, q, rec.ans[q.id], questionText);
-              const answerText = await askGeminiAboutQuestion(savedKey, fullPrompt);
-              qaList.push({ q: questionText, a: answerText });
-              rec.qa[q.id] = qaList;
-              saveRoundRecordLocalOnly(rKey, rec);
-              askInput.value = "";
-              paintQaHistory();
-            } catch (err) {
-              alert("질문 처리 오류: " + err.message);
-            } finally {
-              askSendBtn.disabled = false;
-              askSendBtn.textContent = "질문";
-            }
-          };
-
-          exp.appendChild(askBox);
-        }
-
-        card.appendChild(exp);
-        list.appendChild(card);
-      });
+      render();
     }
 
-    function executeGradeAll(rKey, rec) {
-      rec.graded = true;
-      saveRoundRecordLocalOnly(rKey, rec);
+    function toggleReviewBox(qId) {
+      openReviewMap[qId] = !openReviewMap[qId];
       render();
-      window.scrollTo({ top: 0, behavior: "smooth" });
     }
 
-    document.getElementById("solveTabBtn").onclick = function() {
-      activeTab = "SOLVE";
-      singleIdx = 0;
+    function saveNote(qId, val) {
+      const rec = getRec(selectedRoundKey);
+      rec.notes[qId] = val;
+      saveRec();
+    }
+
+    function clearNote(qId) {
+      const rec = getRec(selectedRoundKey);
+      rec.notes[qId] = "";
+      saveRec();
       render();
-    };
+    }
 
-    document.getElementById("reviewTabBtn").onclick = function() {
-      activeTab = "REVIEW";
-      singleMode = false;
-      singleIdx = 0;
+    function choose(qId, idx) {
+      const rec = getRec(selectedRoundKey);
+      if (rec.graded) return;
+      rec.ans[qId] = idx;
+      saveRec();
       render();
-    };
-
-    document.querySelectorAll("#reviewControls .chip[data-rev-filter]").forEach(function(btn) {
-      btn.onclick = function() {
-        reviewFilter = btn.getAttribute("data-rev-filter");
-        render();
-      };
-    });
-
-    document.querySelectorAll("#engSubModeBar .chip[data-eng-mode]").forEach(function(btn) {
-      btn.onclick = function() {
-        engSubMode = btn.getAttribute("data-eng-mode");
-        vocabShownCount = vocabPageSize;
-        vocabSingleIdx = 0;
-        render();
-      };
-    });
-
-    document.querySelectorAll("#vocabMasteryBar .chip[data-mastery]").forEach(function(btn) {
-      btn.onclick = function() {
-        vocabMasteryFilter = btn.getAttribute("data-mastery");
-        vocabShownCount = vocabPageSize;
-        vocabSingleIdx = 0;
-        render();
-      };
-    });
-
-    document.getElementById("vocabSingleBtn").onclick = function() {
-      vocabSingleMode = !vocabSingleMode;
-      vocabSingleIdx = 0;
-      render();
-    };
-
-    document.getElementById("prevVocabBtn").onclick = function() {
-      if (vocabSingleIdx > 0) {
-        vocabSingleIdx--;
-        render();
-        window.scrollTo({ top: 0, behavior: "smooth" });
-      }
-    };
-
-    document.getElementById("nextVocabBtn").onclick = function() {
-      vocabSingleIdx++;
-      render();
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    };
+    }
 
     document.getElementById("roundSel").onchange = function(e) {
-      rIdx = Number(e.target.value) || 0;
-      resetViewFiltersForRoundChange();
-      render();
+      const nextRound = e.target.value;
+      wrongOnly = false;
+      hiddenMap = {};
+      openReviewMap = {};
+      document.getElementById("wrongBtn").classList.remove("active");
+      loadRound(nextRound);
     };
 
-    document.getElementById("singleModeBtn").onclick = function() {
-      singleMode = !singleMode;
-      singleIdx = 0;
-      render();
-    };
-
-    document.getElementById("prevQBtn").onclick = function() {
-      if (singleIdx > 0) {
-        singleIdx--;
-        render();
-        window.scrollTo({ top: 0, behavior: "smooth" });
+    document.getElementById("wrongBtn").onclick = function() {
+      const rec = getRec(selectedRoundKey);
+      if (!rec.graded) {
+        alert("채점 후에 오답만 보기를 사용할 수 있습니다.");
+        return;
       }
+      wrongOnly = !wrongOnly;
+      this.classList.toggle("active", wrongOnly);
+      render();
     };
 
-    document.getElementById("nextQBtn").onclick = function() {
-      singleIdx++;
+    document.getElementById("hideAllBtn").onclick = function() {
+      hideAllQuestions = !hideAllQuestions;
+      hiddenMap = {};
+      this.classList.toggle("active", hideAllQuestions);
       render();
-      window.scrollTo({ top: 0, behavior: "smooth" });
     };
 
     document.querySelectorAll("#subBar .chip").forEach(function(btn) {
       btn.onclick = function() {
-        document.querySelectorAll("#subBar .chip").forEach(function(b) {
-          b.classList.remove("active");
-        });
+        document.querySelectorAll("#subBar .chip").forEach(function(b) { b.classList.remove("active"); });
         btn.classList.add("active");
         subFilter = btn.getAttribute("data-sub");
-        singleIdx = 0;
-        vocabSingleIdx = 0;
         render();
       };
     });
 
     document.getElementById("gradeBtn").onclick = function() {
-      const r = rounds[rIdx];
-      if (!r) return;
-      const rKey = String(r.round || rIdx);
-      const rec = getRec(rKey);
-      const qs = Array.isArray(r.questions) ? r.questions : [];
-
-      if (!singleMode && subFilter === "ALL" && qs.length > 0) {
-        const unanswered = qs.filter(function(q) {
-          return typeof rec.ans[q.id] !== "number";
-        });
-        if (unanswered.length > 0 && !pendingForceGrade) {
-          const nums = unanswered.map(function(q) { return q.id + "번"; }).join(", ");
-          document.getElementById("unansweredDesc").textContent =
-            "총 " + unanswered.length + "문항(" + nums + ")을 아직 선택하지 않았습니다. 모두 푼 뒤 채점하시겠어요?";
-          document.getElementById("unansweredModal").classList.add("open");
-          return;
-        }
-      }
-
-      pendingForceGrade = false;
-      executeGradeAll(rKey, rec);
-    };
-
-    document.getElementById("cancelGradeBtn").onclick = function() {
-      document.getElementById("unansweredModal").classList.remove("open");
-    };
-
-    document.getElementById("forceGradeBtn").onclick = function() {
-      document.getElementById("unansweredModal").classList.remove("open");
-      const r = rounds[rIdx];
-      if (!r) return;
-      pendingForceGrade = true;
-      executeGradeAll(String(r.round || rIdx), getRec(String(r.round || rIdx)));
-    };
-
-    document.getElementById("goUnansweredBtn").onclick = function() {
-      document.getElementById("unansweredModal").classList.remove("open");
-      const r = rounds[rIdx];
-      if (!r) return;
-      const rec = getRec(String(r.round || rIdx));
-      const qs = Array.isArray(r.questions) ? r.questions : [];
-      const firstUnanswered = qs.find(function(q) {
-        return typeof rec.ans[q.id] !== "number";
-      });
-      if (firstUnanswered) {
-        const targetEl = document.getElementById("q-card-" + (r.round || rIdx) + "-" + firstUnanswered.id);
-        if (targetEl) targetEl.scrollIntoView({ behavior: "smooth", block: "center" });
-      }
+      if (!activeRound) return;
+      const rec = getRec(selectedRoundKey);
+      rec.graded = true;
+      saveRec();
+      render();
+      window.scrollTo({ top: 0, behavior: "smooth" });
     };
 
     document.getElementById("resetBtn").onclick = function() {
-      const r = rounds[rIdx];
-      if (!r) return;
-      if (!confirm("현재 회차의 답안, 선지 표시, 채점 결과, 질문 기록을 모두 초기화할까요?")) return;
-      const rKey = String(r.round || rIdx);
-      const emptyRec = normalizeRecord({});
-      singleIdx = 0;
-      saveRoundRecordLocalOnly(rKey, emptyRec);
+      if (!activeRound) return;
+      const prevNotes = getRec(selectedRoundKey).notes || {};
+      records[selectedRoundKey] = { ans: {}, graded: false, notes: prevNotes };
+      wrongOnly = false;
+      document.getElementById("wrongBtn").classList.remove("active");
+      saveRec();
       render();
     };
 
-    document.getElementById("saveAllBtn").onclick = function() {
-      saveEverythingToServer();
-    };
-
-    document.getElementById("syncBtn").onclick = function() {
-      if (hasUnsavedChanges) {
-        if (!confirm("아직 '전체 저장'을 누르지 않은 변경사항이 있습니다. 서버에서 다시 불러올까요?")) {
-          return;
-        }
-      }
-      location.reload();
-    };
-
-    document.getElementById("apiKeyBtn").onclick = function() {
-      document.getElementById("apiKeyInput").value = localStorage.getItem(ASK_KEY_STORAGE) || "";
-      document.getElementById("apiModal").classList.add("open");
-    };
-    document.getElementById("closeApiModalBtn").onclick = function() {
-      document.getElementById("apiModal").classList.remove("open");
-    };
-    document.getElementById("saveApiKeyBtn").onclick = function() {
-      const val = document.getElementById("apiKeyInput").value.trim();
-      if (val) localStorage.setItem(ASK_KEY_STORAGE, val);
-      else localStorage.removeItem(ASK_KEY_STORAGE);
-      document.getElementById("apiModal").classList.remove("open");
-      alert("저장되었습니다.");
-    };
-
-    const s = document.createElement("script");
-    s.src = API_URL + "?callback=onExamLoaded&_=" + Date.now();
-    s.onerror = function() {
-      showError(
-        "Apps Script 스크립트 호출에 실패했습니다.\n" +
-        "1) 배포 관리에서 '액세스 권한이 있는 사용자: 모든 사용자'로 되어 있는지 확인해 주세요.\n" +
-        "2) doGet 코드에 JSONP(callback) 처리가 들어가 있고 '새 버전'으로 배포했는지 확인해 주세요."
-      );
-    };
-    document.body.appendChild(s);
-
-    setTimeout(function() {
-      if (!loaded) {
-        showError(
-          "데이터 응답이 오지 않고 있습니다.\n" +
-          "새 탭에서 아래 주소를 열었을 때 onExamLoaded({...}); 형태로 시작하는지 먼저 확인해 주세요:\n" +
-          API_URL + "?callback=onExamLoaded"
-        );
-      }
-    }, 6000);
+    // 초기 진입 시 최신 회차(04회차)만 로드
+    loadRound("04회차");
   </script>
 </body>
 </html>
