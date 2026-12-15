@@ -74,7 +74,7 @@
 
     .wrap {
       max-width: 840px;
-      margin: 14px auto 92px;
+      margin: 14px auto 96px;
       padding: 0 14px;
     }
 
@@ -256,23 +256,33 @@
       color: var(--muted);
     }
 
-    .single-nav {
+    .nav-bottom {
       display: flex;
       justify-content: space-between;
       align-items: center;
       gap: 8px;
-      margin-bottom: 12px;
+      margin-top: 8px;
+      margin-bottom: 14px;
     }
 
-    .vocab-word {
-      font-size: 1.12rem;
+    .nav-pos {
       font-weight: 700;
+      font-size: 0.92rem;
     }
 
-    .vocab-cat {
-      font-size: 0.78rem;
+    .vocab-word-hero {
+      text-align: center;
+      font-size: 1.85rem;
+      font-weight: 800;
+      margin: 10px 0 6px;
+      word-break: break-word;
+    }
+
+    .vocab-submeta {
+      text-align: center;
+      font-size: 0.8rem;
       color: var(--muted);
-      margin-left: 6px;
+      margin-bottom: 10px;
     }
 
     .vocab-meaning {
@@ -281,6 +291,8 @@
       border-radius: 8px;
       background: #f8fafc;
       border: 1px dashed #cbd5e1;
+      font-size: 0.92rem;
+      text-align: center;
       cursor: pointer;
     }
 
@@ -288,6 +300,26 @@
       background: #e2e8f0;
       color: #475569;
       font-weight: 600;
+    }
+
+    .vocab-actions {
+      display: flex;
+      justify-content: flex-end;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-top: 12px;
+    }
+
+    .vocab-edit-box {
+      display: none;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px dashed #cbd5e1;
+    }
+
+    .vocab-edit-box.open {
+      display: block;
     }
 
     .loading-card {
@@ -343,7 +375,7 @@
     </div>
     <div class="header-actions">
       <button class="h-btn" id="saveBtn" type="button" onclick="saveAllState()">저장</button>
-      <button class="h-btn" id="reloadBtn" type="button" onclick="loadRoundByName(selectedRoundKey)">불러오기</button>
+      <button class="h-btn" id="reloadBtn" type="button" onclick="loadRoundByName(selectedRoundKey, true)">불러오기</button>
     </div>
   </header>
 
@@ -351,7 +383,6 @@
     <div class="tabs">
       <button class="tab-btn active" id="tabSolve" type="button" onclick="switchTab('solve')">문제풀기</button>
       <button class="tab-btn" id="tabReview" type="button" onclick="switchTab('review')">복습 · 모아보기</button>
-      <button class="tab-btn" id="tabVocab" type="button" onclick="switchTab('vocab')">영어 단어장</button>
     </div>
 
     <div id="solveControls">
@@ -372,24 +403,49 @@
     </div>
 
     <div id="reviewControls" style="display:none;">
-      <div class="bar">
+      <div class="bar" id="revSubBar">
+        <button class="chip active" data-rsub="ALL" type="button">전체</button>
+        <button class="chip" data-rsub="국어" type="button">국어</button>
+        <button class="chip" data-rsub="영어" type="button">영어</button>
+        <button class="chip" data-rsub="노동법개론" type="button">노동법개론</button>
+        <button class="chip" data-rsub="행정법총론" type="button">행정법총론</button>
+      </div>
+
+      <div id="engReviewBar" class="bar" style="display:none;">
+        <button class="chip active" id="engModeWordBtn" type="button">단어장</button>
+        <button class="chip" id="engModeItemBtn" type="button">어휘·문항</button>
+      </div>
+
+      <div id="vocabFilterBar" style="display:none;">
+        <div class="bar">
+          <button class="chip active" data-vfilter="unclassified" type="button">미분류</button>
+          <button class="chip" data-vfilter="unknown" type="button">모르는 단어</button>
+          <button class="chip" data-vfilter="known" type="button">아는 단어</button>
+          <button class="chip" data-vfilter="all" type="button">전체</button>
+          <button class="chip" id="vocabSingleBtn" type="button">한단어씩</button>
+        </div>
+      </div>
+
+      <div id="itemReviewBar" class="bar">
         <button class="chip active" id="revWrongBtn" type="button">오답 문항</button>
         <button class="chip" id="revNoteBtn" type="button">복습질문 메모 있는 문항</button>
       </div>
     </div>
 
-    <div id="vocabControls" style="display:none;">
-      <div class="bar">
-        <select id="vocabCatSel" aria-label="단어 분류">
-          <option value="ALL">전체 단어</option>
-        </select>
-        <button class="chip" id="vocabToggleAllBtn" type="button">뜻 전체 보기/가리기</button>
-        <input id="vocabSearch" type="text" placeholder="단어·뜻 검색" style="border-radius:8px;border:1px solid #cbd5e1;padding:7px 10px;font-size:0.88rem;background:#fff;" />
-      </div>
-    </div>
-
     <div id="scoreBox" class="card" style="display:none;"></div>
     <div id="viewContainer"></div>
+
+    <div id="singleNavBottom" class="nav-bottom" style="display:none;">
+      <button class="btn" id="prevQBtn" type="button" onclick="moveSingle(-1)">◀ 이전 문제</button>
+      <span class="nav-pos" id="singlePosText">1 / 1</span>
+      <button class="btn primary" id="nextQBtn" type="button" onclick="moveSingle(1)">다음 문제 ▶</button>
+    </div>
+
+    <div id="vocabNavBottom" class="nav-bottom" style="display:none;">
+      <button class="btn" id="prevVocabBtn" type="button" onclick="moveVocabSingle(-1)">◀ 이전 단어</button>
+      <span class="nav-pos" id="vocabPosText">1 / 1</span>
+      <button class="btn primary" id="nextVocabBtn" type="button" onclick="moveVocabSingle(1)">다음 단어 ▶</button>
+    </div>
   </div>
 
   <div class="foot" id="solveFoot">
@@ -399,35 +455,48 @@
 
   <script>
     const API_URL = "https://script.google.com/macros/s/AKfycbwLf5eoOW12WrnpFtwwYUioXHNJ8kGeUjkWw1O-ZVRBwFTO4kIEYZP6RuChMW6UaQZkKg/exec";
-    const STORE_KEY = "labor9_round_v1";
+    const STORE_KEY = "labor9_full_v2";
 
     let roundsMetaCache = [];
-    let roundCacheMap = {};     // 불러온 회차별 데이터만 보관
+    let roundCacheMap = {};
     let activeRound = null;
     let selectedRoundKey = "";
-    let currentTab = "solve";     // "solve" | "review" | "vocab"
+
+    let currentTab = "solve";
     let subFilter = "ALL";
     let singleMode = false;
     let singleIndex = 0;
     let wrongOnly = false;
     let hideAllQuestions = false;
+
+    let revSub = "ALL";
+    let engSubMode = "word";
     let reviewFilter = "wrong";
+
+    let vocabMastery = {};
+    let customMeanings = {};
+    let baseVocabMap = {};
+    let vocabLoaded = false;
+    let vocabFilter = "unclassified";
+    let vocabSingleMode = false;
+    let vocabSingleIndex = 0;
+    let vocabRevealedMap = {};
+    let vocabEditOpenMap = {};
+
     let hiddenMap = {};
     let openReviewMap = {};
     let records = {};
     let isDirty = false;
 
-    let vocabWords = [];
-    let vocabLoaded = false;
-    let vocabRevealedMap = {};
-    let vocabHideAll = true;
-    let vocabCat = "ALL";
-    let vocabQuery = "";
-
     try {
-      records = JSON.parse(localStorage.getItem(STORE_KEY) || "{}");
+      const parsedStore = JSON.parse(localStorage.getItem(STORE_KEY) || "{}");
+      records = parsedStore.records || {};
+      vocabMastery = parsedStore.vocabMastery || {};
+      customMeanings = parsedStore.customMeanings || {};
     } catch (e) {
       records = {};
+      vocabMastery = {};
+      customMeanings = {};
     }
 
     function setDirty(flag) {
@@ -445,7 +514,11 @@
 
     function saveLocalOnly() {
       try {
-        localStorage.setItem(STORE_KEY, JSON.stringify(records));
+        localStorage.setItem(STORE_KEY, JSON.stringify({
+          records: records,
+          vocabMastery: vocabMastery,
+          customMeanings: customMeanings
+        }));
       } catch (e) {}
     }
 
@@ -512,26 +585,33 @@
       });
     }
 
-    function showLoading(msg, retryFnName) {
+    function hideBottomNavs() {
+      document.getElementById("singleNavBottom").style.display = "none";
+      document.getElementById("vocabNavBottom").style.display = "none";
+    }
+
+    function showLoading(msg, retryName) {
+      hideBottomNavs();
       document.getElementById("statusText").textContent = "불러오는 중...";
       document.getElementById("viewContainer").innerHTML =
         '<div class="card loading-card">' +
           '<div class="spinner"></div>' +
           '<div style="font-weight:600;">' + escText(msg || "데이터를 불러오는 중입니다...") + "</div>" +
         "</div>";
-      window.__lastRetryFn = retryFnName || "loadRoundByName";
+      window.__retryFnName = retryName || "round";
     }
 
     function showError(msg) {
+      hideBottomNavs();
       document.getElementById("statusText").textContent = "연결 오류";
-      const retryCall = window.__lastRetryFn === "loadVocabData"
-        ? "loadVocabData()"
-        : "loadRoundByName(selectedRoundKey)";
+      const retryAction = window.__retryFnName === "vocab"
+        ? "loadVocabData(true)"
+        : "loadRoundByName(selectedRoundKey, true)";
       document.getElementById("viewContainer").innerHTML =
         '<div class="card err-card">' +
           '<div class="err-title">데이터를 불러오지 못했습니다</div>' +
           '<div style="margin-bottom:12px;">' + escText(msg || "응답이 지연되었거나 연결에 실패했습니다.") + "</div>" +
-          '<button class="btn primary" type="button" onclick="' + retryCall + '">다시 시도</button>' +
+          '<button class="btn primary" type="button" onclick="' + retryAction + '">다시 시도</button>' +
         "</div>";
     }
 
@@ -621,7 +701,6 @@
       }
     }
 
-    // 회차별 데이터만 먼저 불러오기 (view=round)
     function loadRoundByName(targetRound, forceRefresh) {
       const cleanTarget = String(targetRound || "").trim();
 
@@ -630,7 +709,7 @@
         return;
       }
 
-      showLoading(cleanTarget ? cleanTarget + " 문제를 불러오는 중입니다..." : "최신 회차 문제를 불러오는 중입니다...", "loadRoundByName");
+      showLoading(cleanTarget ? cleanTarget + " 문제를 불러오는 중입니다..." : "최신 회차 문제를 불러오는 중입니다...", "round");
 
       const reqParams = { view: "round" };
       if (cleanTarget) {
@@ -652,7 +731,6 @@
           return;
         }
 
-        // 서버가 view=round 분기 없이 전체 rounds를 내려준 경우에도 현재 회차 1개만 꺼내 사용
         if (Array.isArray(data.rounds) && data.rounds.length > 0) {
           const sortedAll = sortRoundsDesc(data.rounds);
           roundsMetaCache = sortedAll.map(function(r, i) {
@@ -675,14 +753,13 @@
       }, 25000);
     }
 
-    // 영어 단어장 탭을 눌렀을 때만 단어장 데이터 로드
     function loadVocabData(forceRefresh) {
       if (vocabLoaded && !forceRefresh) {
-        renderVocabTab();
+        render();
         return;
       }
 
-      showLoading("영어 단어장을 불러오는 중입니다...", "loadVocabData");
+      showLoading("영어 단어장을 불러오는 중입니다...", "vocab");
 
       callJsonp({ action: "loadVocab" }, function(data) {
         if (!data || data.ok === false || data.error) {
@@ -690,44 +767,39 @@
           return;
         }
 
-        if (Array.isArray(data.vocab)) {
-          vocabWords = data.vocab;
-        } else if (Array.isArray(data.words)) {
-          vocabWords = data.words;
-        } else {
-          vocabWords = [];
+        const list = Array.isArray(data.vocab) ? data.vocab : (Array.isArray(data.words) ? data.words : []);
+        baseVocabMap = {};
+        list.forEach(function(item) {
+          if (!item || !item.word) return;
+          const k = String(item.word).trim().toLowerCase();
+          if (k && item.meaning) {
+            baseVocabMap[k] = String(item.meaning).trim();
+          }
+        });
+
+        if (data.vocabState && typeof data.vocabState === "object") {
+          vocabMastery = Object.assign({}, data.vocabState.mastery || {}, vocabMastery);
+          customMeanings = Object.assign({}, data.vocabState.customMeanings || {}, customMeanings);
+          saveLocalOnly();
         }
 
         vocabLoaded = true;
-        populateVocabCategories();
-        document.getElementById("statusText").textContent = "단어장 · " + vocabWords.length + "단어";
-        if (currentTab === "vocab") {
-          renderVocabTab();
-        }
+        document.getElementById("statusText").textContent = "영어 단어장 준비됨";
+        render();
       }, function(errMsg) {
         showError(errMsg);
       }, 25000);
     }
 
-    function populateVocabCategories() {
-      const catSet = {};
-      vocabWords.forEach(function(w) {
-        const c = String((w && w.category) || "").trim();
-        if (c) catSet[c] = true;
-      });
-      const sel = document.getElementById("vocabCatSel");
-      const opts = ['<option value="ALL">전체 단어</option>'].concat(
-        Object.keys(catSet).map(function(c) {
-          const selAttr = vocabCat === c ? " selected" : "";
-          return '<option value="' + escText(c) + '"' + selAttr + ">" + escText(c) + "</option>";
-        })
-      );
-      sel.innerHTML = opts.join("");
-    }
-
     function saveAllState() {
       saveLocalOnly();
-      const payloadStr = JSON.stringify({ records: records });
+      const payloadStr = JSON.stringify({
+        records: records,
+        vocabState: {
+          mastery: vocabMastery,
+          customMeanings: customMeanings
+        }
+      });
       const encoded = encodeURIComponent(payloadStr);
 
       if (encoded.length > 6500) {
@@ -752,380 +824,154 @@
       }, 12000);
     }
 
+    function syncReviewBars() {
+      const isEng = revSub === "영어";
+      document.getElementById("engReviewBar").style.display = isEng ? "flex" : "none";
+      const showVocabBar = isEng && engSubMode === "word";
+      document.getElementById("vocabFilterBar").style.display = showVocabBar ? "block" : "none";
+      document.getElementById("itemReviewBar").style.display = showVocabBar ? "none" : "flex";
+    }
+
     function switchTab(tab) {
       currentTab = tab;
       document.getElementById("tabSolve").classList.toggle("active", tab === "solve");
       document.getElementById("tabReview").classList.toggle("active", tab === "review");
-      document.getElementById("tabVocab").classList.toggle("active", tab === "vocab");
-
       document.getElementById("solveControls").style.display = tab === "solve" ? "block" : "none";
       document.getElementById("reviewControls").style.display = tab === "review" ? "block" : "none";
-      document.getElementById("vocabControls").style.display = tab === "vocab" ? "block" : "none";
       document.getElementById("solveFoot").style.display = tab === "solve" ? "flex" : "none";
 
-      if (tab === "vocab") {
-        loadVocabData(false);
-        return;
+      if (tab === "review") {
+        syncReviewBars();
+        if (revSub === "영어" && engSubMode === "word" && !vocabLoaded) {
+          loadVocabData(false);
+          return;
+        }
       }
-
       render();
     }
 
-    function renderQuestionCard(q, rKey, rec, showRoundBadge) {
-      const isHidden = hideAllQuestions || Boolean(hiddenMap[rKey + "_" + q.id]);
-      const isReviewOpen = Boolean(openReviewMap[rKey + "_" + q.id]);
-      const savedNote = (rec.notes && rec.notes[q.id]) || "";
+    function collectQuestionWords() {
+      const stopWords = new Set([
+        "the", "and", "for", "that", "with", "this", "from", "have", "has", "had",
+        "are", "was", "were", "been", "being", "will", "would", "could", "should",
+        "may", "might", "can", "must", "shall", "not", "but", "or", "as", "at",
+        "by", "in", "on", "of", "to", "a", "an", "is", "it", "its", "they", "them",
+        "their", "we", "our", "you", "your", "he", "she", "his", "her", "which",
+        "who", "whom", "whose", "what", "when", "where", "why", "how", "all", "each",
+        "every", "some", "any", "no", "more", "most", "such", "than", "then", "into",
+        "over", "under", "between", "through", "during", "before", "after", "above",
+        "below", "out", "off", "up", "down", "so", "if", "also", "very", "just"
+      ]);
 
-      const optsHtml = (Array.isArray(q.options) ? q.options : []).map(function(o, i) {
-        let cls = "opt";
-        if (rec.ans[q.id] === i) cls += " sel";
-        if (rec.graded) {
-          if (i === q.answer) cls += " ok";
-          else if (rec.ans[q.id] === i) cls += " bad";
-        }
-        const disAttr = rec.graded ? " disabled" : "";
-        return '<button class="' + cls + '"' + disAttr + ' type="button" onclick="choose(' + q.id + "," + i + ",'" + escText(rKey) + "')\">" +
-          formatUnderline(o) +
-        "</button>";
-      }).join("");
+      const seen = new Map();
+      Object.keys(roundCacheMap).forEach(function(rKey) {
+        const rObj = roundCacheMap[rKey];
+        const qs = Array.isArray(rObj && rObj.questions) ? rObj.questions : [];
+        qs.forEach(function(q) {
+          if (!q || String(q.subject || "").indexOf("영어") === -1) return;
+          const text = [
+            q.stem || "",
+            q.passage || "",
+            Array.isArray(q.options) ? q.options.join(" ") : ""
+          ].join(" ").replace(/<[^>]+>/g, " ");
+          const matches = text.match(/[A-Za-z][A-Za-z'-]{2,}/g) || [];
+          matches.forEach(function(tok) {
+            const clean = tok.replace(/^['-]+|['-]+$/g, "");
+            const lower = clean.toLowerCase();
+            if (lower.length < 3 || stopWords.has(lower)) return;
+            if (!seen.has(lower)) {
+              const meaning = customMeanings[lower] || baseVocabMap[lower] || "";
+              seen.set(lower, {
+                lower: lower,
+                word: clean,
+                meaning: meaning,
+                source: rKey + " · 문 " + q.id
+              });
+            }
+          });
+        });
+      });
+      return Array.from(seen.values());
+    }
 
-      const expsHtml = (Array.isArray(q.explanations) ? q.explanations : []).map(function(x) {
-        return '<div style="margin-top:4px;">' + formatUnderline(x) + "</div>";
-      }).join("");
+    function getFilteredVocabList() {
+      const allWords = collectQuestionWords();
+      return allWords.filter(function(item) {
+        const st = vocabMastery[item.lower] || "";
+        if (vocabFilter === "unclassified") return !st;
+        if (vocabFilter === "unknown") return st === "unknown";
+        if (vocabFilter === "known") return st === "known";
+        return true;
+      });
+    }
 
-      const ansNo = Number(q.answer || 0) + 1;
+    function renderVocabCard(item) {
+      const st = vocabMastery[item.lower] || "";
+      const currentMeaning = (customMeanings[item.lower] != null && customMeanings[item.lower] !== "")
+        ? customMeanings[item.lower]
+        : (baseVocabMap[item.lower] || "");
+      const isRevealed = Boolean(vocabRevealedMap[item.lower]);
+      const isEditOpen = Boolean(vocabEditOpenMap[item.lower]);
+      const statusLabel = st === "known" ? "아는 단어" : (st === "unknown" ? "모르는 단어" : "미분류");
 
-      return '<div class="card' + (rec.graded ? " graded" : "") + (isHidden ? " q-hidden" : "") + '" id="q-card-' + q.id + '">' +
-        '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">' +
-          '<div style="font-weight:700;">' +
-            (showRoundBadge ? "[" + escText(rKey) + "] " : "") +
-            "문 " + escText(q.id) + ". [" + escText(q.subject || "") + "]" +
-          "</div>" +
-          '<button class="mini-btn" type="button" onclick="toggleQuestionBody(\'' + escText(rKey) + "'," + q.id + ')">' +
-            (isHidden ? "문제 보기" : "문제 숨기기") +
-          "</button>" +
+      return '<div class="card">' +
+        '<div class="vocab-submeta">[' + escText(statusLabel) + "] · " + escText(item.source) + "</div>" +
+        '<div class="vocab-word-hero">' + escText(item.word) + "</div>" +
+        '<div class="vocab-meaning' + (isRevealed ? "" : " masked") + '" onclick="toggleVocabReveal(\'' + escText(item.lower) + '\')">' +
+          (isRevealed
+            ? (currentMeaning ? escText(currentMeaning) : "등록된 뜻이 없습니다. '뜻 수정'으로 직접 적어두세요.")
+            : "뜻 가림 (터치해서 보기)") +
         "</div>" +
-
-        '<div class="q-hidden-notice">문항 내용이 숨겨져 있습니다. <b>문제 보기</b>를 눌러 확인하세요.</div>' +
-
-        '<div class="q-body">' +
-          '<div style="margin-top:6px;">' + formatUnderline(q.stem || "") + "</div>" +
-          (q.passage ? '<div class="passage">' + formatUnderline(q.passage) + "</div>" : "") +
-          optsHtml +
-          '<div class="exp">' +
-            '<div style="font-weight:700;">정답: ' + ansNo + "번</div>" +
-            expsHtml +
-          "</div>" +
+        '<div class="vocab-actions">' +
+          '<button class="mini-btn" type="button" onclick="toggleVocabEdit(\'' + escText(item.lower) + '\')">뜻 수정</button>' +
+          '<button class="mini-btn' + (st === "known" ? " active" : "") + '" type="button" onclick="setVocabStatus(\'' + escText(item.lower) + "', 'known')\">알아요</button>" +
+          '<button class="mini-btn' + (st === "unknown" ? " active" : "") + '" type="button" onclick="setVocabStatus(\'' + escText(item.lower) + "', 'unknown')\">몰라요</button>" +
+          (st ? '<button class="mini-btn" type="button" onclick="setVocabStatus(\'' + escText(item.lower) + "', '')\">해제</button>" : "") +
         "</div>" +
-
-        '<div class="review-wrap">' +
-          '<button class="mini-btn' + (isReviewOpen ? " active" : "") + '" type="button" onclick="toggleReviewBox(\'' + escText(rKey) + "'," + q.id + ')">' +
-            (isReviewOpen ? "▴ 복습질문 닫기" : "▾ 복습질문") +
-            (savedNote.trim() ? " ●" : "") +
-          "</button>" +
-          '<div class="review-box' + (isReviewOpen ? " open" : "") + '">' +
-            '<textarea class="review-textarea" placeholder="복습질문이나 메모를 적어두세요..." oninput="saveNote(\'' + escText(rKey) + "'," + q.id + ', this.value)">' + escText(savedNote) + "</textarea>" +
-            '<div class="review-meta">' +
-              "<span>자동 저장됨</span>" +
-              '<button class="mini-btn" type="button" onclick="clearNote(\'' + escText(rKey) + "'," + q.id + ')">지우기</button>' +
-            "</div>" +
+        '<div class="vocab-edit-box' + (isEditOpen ? " open" : "") + '">' +
+          '<input id="vedit_' + escText(item.lower) + '" type="text" value="' + escText(currentMeaning) + '" placeholder="한국어 뜻 입력" style="width:100%;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:0.9rem;" />' +
+          '<div style="display:flex;justify-content:flex-end;gap:6px;margin-top:8px;">' +
+            '<button class="mini-btn active" type="button" onclick="saveVocabMeaning(\'' + escText(item.lower) + '\')">뜻 저장</button>' +
           "</div>" +
         "</div>" +
       "</div>";
     }
 
-    function renderReviewTab() {
-      document.getElementById("scoreBox").style.display = "none";
-
-      const items = [];
-      Object.keys(roundCacheMap).forEach(function(rKey) {
-        const rObj = roundCacheMap[rKey];
-        const rec = getRec(rKey);
-        const qs = (Array.isArray(rObj && rObj.questions) ? rObj.questions : [])
-          .filter(function(q) { return q && q.subject !== "한국사"; });
-
-        qs.forEach(function(q) {
-          const hasNote = Boolean(rec.notes && String(rec.notes[q.id] || "").trim());
-          const isWrong = Boolean(rec.graded && rec.ans[q.id] !== q.answer);
-
-          if (reviewFilter === "wrong" && isWrong) {
-            items.push({ q: q, rKey: rKey, rec: rec });
-          } else if (reviewFilter === "note" && hasNote) {
-            items.push({ q: q, rKey: rKey, rec: rec });
-          }
-        });
-      });
-
-      const container = document.getElementById("viewContainer");
-      if (!items.length) {
-        container.innerHTML = '<div class="card">현재 불러온 회차 중 모아볼 문항이 없습니다.</div>';
-        return;
-      }
-
-      container.innerHTML = items.map(function(entry) {
-        return renderQuestionCard(entry.q, entry.rKey, entry.rec, true);
-      }).join("");
+    function toggleVocabReveal(lower) {
+      vocabRevealedMap[lower] = !vocabRevealedMap[lower];
+      render();
     }
 
-    function renderVocabTab() {
-      document.getElementById("scoreBox").style.display = "none";
-      const container = document.getElementById("viewContainer");
-
-      const filtered = vocabWords.filter(function(w) {
-        if (!w) return false;
-        if (vocabCat !== "ALL" && String(w.category || "").trim() !== vocabCat) {
-          return false;
-        }
-        if (vocabQuery) {
-          const qLower = vocabQuery.toLowerCase();
-          const wordStr = String(w.word || "").toLowerCase();
-          const meanStr = String(w.meaning || "").toLowerCase();
-          return wordStr.indexOf(qLower) !== -1 || meanStr.indexOf(qLower) !== -1;
-        }
-        return true;
-      });
-
-      if (!filtered.length) {
-        container.innerHTML = '<div class="card">표시할 단어가 없습니다.</div>';
-        return;
+    function toggleVocabEdit(lower) {
+      vocabEditOpenMap[lower] = !vocabEditOpenMap[lower];
+      if (vocabEditOpenMap[lower]) {
+        vocabRevealedMap[lower] = true;
       }
-
-      container.innerHTML = filtered.map(function(w, idx) {
-        const key = String(w.id != null ? w.id : (w.word + "_" + idx));
-        const isShown = !vocabHideAll || Boolean(vocabRevealedMap[key]);
-        return '<div class="card">' +
-          '<div><span class="vocab-word">' + escText(w.word || "") + "</span>" +
-          (w.category ? '<span class="vocab-cat">[' + escText(w.category) + "]</span>" : "") +
-          "</div>" +
-          '<div class="vocab-meaning' + (isShown ? "" : " masked") + '" onclick="toggleVocabMeaning(\'' + escText(key) + '\')">' +
-            (isShown ? escText(w.meaning || "") : "뜻 가림 (터치해서 보기)") +
-          "</div>" +
-        "</div>";
-      }).join("");
+      render();
     }
 
-    function toggleVocabMeaning(key) {
-      if (!vocabHideAll) {
-        vocabHideAll = true;
-        vocabRevealedMap = {};
-        vocabRevealedMap[key] = true;
+    function saveVocabMeaning(lower) {
+      const inp = document.getElementById("vedit_" + lower);
+      const val = inp ? inp.value.trim() : "";
+      customMeanings[lower] = val;
+      vocabRevealedMap[lower] = true;
+      vocabEditOpenMap[lower] = false;
+      saveLocalOnly();
+      setDirty(true);
+      render();
+    }
+
+    function setVocabStatus(lower, statusVal) {
+      if (statusVal) {
+        vocabMastery[lower] = statusVal;
       } else {
-        vocabRevealedMap[key] = !vocabRevealedMap[key];
+        delete vocabMastery[lower];
       }
-      renderVocabTab();
-    }
-
-    function render() {
-      if (currentTab === "review") {
-        renderReviewTab();
-        return;
-      }
-      if (currentTab === "vocab") {
-        renderVocabTab();
-        return;
-      }
-      if (!activeRound) return;
-
-      const rKey = selectedRoundKey;
-      const rec = getRec(rKey);
-      const qs = Array.isArray(activeRound.questions) ? activeRound.questions : [];
-
-      document.getElementById("titleText").textContent = activeRound.title || ("9급 고용노동직 모의고사 (" + rKey + ")");
-
-      const scoreBox = document.getElementById("scoreBox");
-      if (rec.graded && qs.length > 0) {
-        let okCnt = 0;
-        qs.forEach(function(q) {
-          if (rec.ans[q.id] === q.answer) okCnt++;
-        });
-        const pt = Math.round((okCnt / qs.length) * 100);
-        scoreBox.style.display = "block";
-        scoreBox.innerHTML = "<b>" + escText(rKey) + " 채점 결과: " + pt + "점 (" + okCnt + " / " + qs.length + ")</b>";
-      } else {
-        scoreBox.style.display = "none";
-      }
-
-      let viewQs = qs.slice();
-      if (subFilter !== "ALL") {
-        viewQs = viewQs.filter(function(q) { return q.subject === subFilter; });
-      }
-      if (wrongOnly && rec.graded) {
-        viewQs = viewQs.filter(function(q) { return rec.ans[q.id] !== q.answer; });
-      }
-
-      const container = document.getElementById("viewContainer");
-      if (!viewQs.length) {
-        container.innerHTML = '<div class="card">표시할 문제가 없습니다.</div>';
-        return;
-      }
-
-      if (singleMode) {
-        if (singleIndex >= viewQs.length) singleIndex = 0;
-        if (singleIndex < 0) singleIndex = viewQs.length - 1;
-        const currentQ = viewQs[singleIndex];
-        const navHtml =
-          '<div class="single-nav">' +
-            '<button class="btn" type="button" onclick="moveSingle(-1)">◀ 이전 문제</button>' +
-            '<span style="font-weight:700;">' + (singleIndex + 1) + " / " + viewQs.length + "</span>" +
-            '<button class="btn" type="button" onclick="moveSingle(1)">다음 문제 ▶</button>' +
-          "</div>";
-        container.innerHTML = navHtml + renderQuestionCard(currentQ, rKey, rec, false);
-        return;
-      }
-
-      container.innerHTML = viewQs.map(function(q) {
-        return renderQuestionCard(q, rKey, rec, false);
-      }).join("");
-    }
-
-    function moveSingle(delta) {
-      singleIndex += delta;
-      render();
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    }
-
-    function toggleQuestionBody(rKey, qId) {
-      const key = rKey + "_" + qId;
-      if (hideAllQuestions) {
-        hideAllQuestions = false;
-        document.getElementById("hideAllBtn").classList.remove("active");
-        hiddenMap = {};
-        hiddenMap[key] = false;
-      } else {
-        hiddenMap[key] = !hiddenMap[key];
-      }
-      render();
-    }
-
-    function toggleReviewBox(rKey, qId) {
-      const key = rKey + "_" + qId;
-      openReviewMap[key] = !openReviewMap[key];
-      render();
-    }
-
-    function saveNote(rKey, qId, val) {
-      const rec = getRec(rKey);
-      rec.notes[qId] = val;
-      saveLocalOnly();
-      setDirty(true);
-    }
-
-    function clearNote(rKey, qId) {
-      const rec = getRec(rKey);
-      rec.notes[qId] = "";
+      vocabSingleIndex = 0;
       saveLocalOnly();
       setDirty(true);
       render();
     }
 
-    function choose(qId, idx, rKey) {
-      const targetKey = rKey || selectedRoundKey;
-      const rec = getRec(targetKey);
-      if (rec.graded) return;
-      rec.ans[qId] = idx;
-      saveLocalOnly();
-      setDirty(true);
-      render();
-    }
-
-    document.getElementById("roundSel").onchange = function(e) {
-      wrongOnly = false;
-      singleIndex = 0;
-      document.getElementById("wrongBtn").classList.remove("active");
-      loadRoundByName(e.target.value, false);
-    };
-
-    document.getElementById("singleModeBtn").onclick = function() {
-      singleMode = !singleMode;
-      singleIndex = 0;
-      this.classList.toggle("active", singleMode);
-      render();
-    };
-
-    document.getElementById("wrongBtn").onclick = function() {
-      const rec = getRec(selectedRoundKey);
-      if (!rec.graded) {
-        alert("채점 후에 오답만 보기를 사용할 수 있습니다.");
-        return;
-      }
-      wrongOnly = !wrongOnly;
-      singleIndex = 0;
-      this.classList.toggle("active", wrongOnly);
-      render();
-    };
-
-    document.getElementById("hideAllBtn").onclick = function() {
-      hideAllQuestions = !hideAllQuestions;
-      hiddenMap = {};
-      this.classList.toggle("active", hideAllQuestions);
-      render();
-    };
-
-    document.querySelectorAll("#subBar .chip").forEach(function(btn) {
-      btn.onclick = function() {
-        document.querySelectorAll("#subBar .chip").forEach(function(b) { b.classList.remove("active"); });
-        btn.classList.add("active");
-        subFilter = btn.getAttribute("data-sub");
-        singleIndex = 0;
-        render();
-      };
-    });
-
-    document.getElementById("revWrongBtn").onclick = function() {
-      reviewFilter = "wrong";
-      this.classList.add("active");
-      document.getElementById("revNoteBtn").classList.remove("active");
-      render();
-    };
-
-    document.getElementById("revNoteBtn").onclick = function() {
-      reviewFilter = "note";
-      this.classList.add("active");
-      document.getElementById("revWrongBtn").classList.remove("active");
-      render();
-    };
-
-    document.getElementById("vocabCatSel").onchange = function(e) {
-      vocabCat = e.target.value;
-      renderVocabTab();
-    };
-
-    document.getElementById("vocabToggleAllBtn").onclick = function() {
-      vocabHideAll = !vocabHideAll;
-      vocabRevealedMap = {};
-      this.classList.toggle("active", !vocabHideAll);
-      renderVocabTab();
-    };
-
-    document.getElementById("vocabSearch").oninput = function(e) {
-      vocabQuery = String(e.target.value || "").trim();
-      renderVocabTab();
-    };
-
-    document.getElementById("gradeBtn").onclick = function() {
-      if (!activeRound) return;
-      const rec = getRec(selectedRoundKey);
-      rec.graded = true;
-      saveLocalOnly();
-      setDirty(true);
-      render();
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    };
-
-    document.getElementById("resetBtn").onclick = function() {
-      if (!activeRound) return;
-      const prevNotes = getRec(selectedRoundKey).notes || {};
-      records[selectedRoundKey] = { ans: {}, graded: false, notes: prevNotes };
-      wrongOnly = false;
-      singleIndex = 0;
-      document.getElementById("wrongBtn").classList.remove("active");
-      saveLocalOnly();
-      setDirty(true);
-      render();
-    };
-
-    // 처음 진입 시 최신 회차(04회차) 데이터만 요청
-    loadRoundByName("04회차", false);
-  </script>
-</body>
-</html>
+    function renderQuestionCard(q, rKey, rec, showRoundBadge) {
+      const isHidden = hideAllQuestions || Boolean(hiddenMap[rKey + "_" + q.id]);
