@@ -378,7 +378,7 @@
       <div id="statusText" style="font-size:0.8rem;opacity:0.9;">불러오는 중...</div>
     </div>
     <div class="header-actions">
-      <button class="h-btn" id="saveBtn" type="button" onclick="saveAllState()">저장</button>
+      <button class="h-btn" id="saveBtn" type="button" onclick="saveAllState(false)">저장</button>
       <button class="h-btn" id="reloadBtn" type="button" onclick="loadRoundByName(selectedRoundKey, true)">불러오기</button>
     </div>
   </header>
@@ -422,9 +422,10 @@
 
       <div id="vocabFilterBar" style="display:none;">
         <div class="bar">
-          <button class="chip active" data-vfilter="unclassified_all" type="button">미분류 · 전체</button>
+          <button class="chip active" data-vfilter="unclassified" type="button">미분류</button>
           <button class="chip" data-vfilter="unknown" type="button">모르는 단어</button>
           <button class="chip" data-vfilter="known" type="button">아는 단어</button>
+          <button class="chip" data-vfilter="all" type="button">전체</button>
           <button class="chip" id="vocabSingleBtn" type="button">한단어씩</button>
         </div>
       </div>
@@ -447,6 +448,7 @@
   <script>
     const API_URL = "https://script.google.com/macros/s/AKfycbwLf5eoOW12WrnpFtwwYUioXHNJ8kGeUjkWw1O-ZVRBwFTO4kIEYZP6RuChMW6UaQZkKg/exec";
     const STORE_KEY = "labor9_full_v1";
+    const AUTO_SAVE_EVERY = 10;
 
     let roundsMetaCache = [];
     let roundCacheMap = {};
@@ -468,11 +470,12 @@
     let customMeanings = {};
     let baseVocabMap = {};
     let vocabLoaded = false;
-    let vocabFilter = "unclassified_all";
+    let vocabFilter = "unclassified";
     let vocabSingleMode = false;
     let vocabSingleIndex = 0;
     let vocabRevealedMap = {};
     let vocabEditOpenMap = {};
+    let vocabClassifyCount = 0;
 
     let hiddenMap = {};
     let openReviewMap = {};
@@ -775,7 +778,7 @@
       }, 25000);
     }
 
-    function saveAllState() {
+    function saveAllState(isAuto) {
       saveLocalOnly();
       const payloadStr = JSON.stringify({
         records: records,
@@ -792,19 +795,21 @@
         return;
       }
 
-      document.getElementById("statusText").textContent = "저장 중...";
+      document.getElementById("statusText").textContent = isAuto ? "10개 분류 · 서버 자동 저장 중..." : "저장 중...";
       callJsonp({
         action: "saveAllState",
         payload: payloadStr
       }, function(res) {
         if (res && res.ok !== false) {
           setDirty(false);
-          document.getElementById("statusText").textContent = selectedRoundKey + " · 저장 완료";
+          document.getElementById("statusText").textContent = isAuto
+            ? "10개 분류 서버 자동 저장 완료"
+            : (selectedRoundKey ? selectedRoundKey + " · 저장 완료" : "저장 완료");
         } else {
           document.getElementById("statusText").textContent = "저장 오류";
         }
       }, function() {
-        document.getElementById("statusText").textContent = selectedRoundKey + " · 로컬 저장됨";
+        document.getElementById("statusText").textContent = "로컬 저장됨 (서버 응답 지연)";
       }, 12000);
     }
 
@@ -880,6 +885,11 @@
 
     function getFilteredVocabList() {
       const allWords = collectQuestionWords();
+      if (vocabFilter === "unclassified") {
+        return allWords.filter(function(item) {
+          return !vocabMastery[item.lower];
+        });
+      }
       if (vocabFilter === "unknown") {
         return allWords.filter(function(item) {
           return vocabMastery[item.lower] === "unknown";
@@ -890,16 +900,7 @@
           return vocabMastery[item.lower] === "known";
         });
       }
-      // "unclassified_all": 미분류 단어를 맨 앞에 두고 뒤이어 전체 단어를 보여줌
-      const rankOf = function(item) {
-        const st = vocabMastery[item.lower] || "";
-        if (!st) return 0;
-        if (st === "unknown") return 1;
-        return 2;
-      };
-      return allWords.slice().sort(function(a, b) {
-        return rankOf(a) - rankOf(b);
-      });
+      return allWords;
     }
 
     function renderVocabCard(item) {
@@ -923,7 +924,6 @@
           '<button class="mini-btn" type="button" onclick="toggleVocabEdit(\'' + escText(item.lower) + '\')">뜻 수정</button>' +
           '<button class="mini-btn' + (st === "known" ? " active" : "") + '" type="button" onclick="setVocabStatus(\'' + escText(item.lower) + "', 'known')\">알아요</button>" +
           '<button class="mini-btn' + (st === "unknown" ? " active" : "") + '" type="button" onclick="setVocabStatus(\'' + escText(item.lower) + "', 'unknown')\">몰라요</button>" +
-          (st ? '<button class="mini-btn" type="button" onclick="setVocabStatus(\'' + escText(item.lower) + "', '')\">해제</button>" : "") +
         "</div>" +
         '<div class="vocab-edit-box' + (isEditOpen ? " open" : "") + '">' +
           '<input id="vedit_' + escText(item.lower) + '" type="text" value="' + escText(currentMeaning) + '" placeholder="한국어 뜻 입력" style="width:100%;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:0.9rem;" />' +
@@ -967,6 +967,14 @@
       vocabSingleIndex = 0;
       saveLocalOnly();
       setDirty(true);
+      vocabClassifyCount += 1;
+
+      if (vocabClassifyCount % AUTO_SAVE_EVERY === 0) {
+        saveAllState(true);
+      } else {
+        document.getElementById("statusText").textContent =
+          "분류 저장됨 (" + (vocabClassifyCount % AUTO_SAVE_EVERY) + "/" + AUTO_SAVE_EVERY + "회 서버 자동 저장)";
+      }
       render();
     }
 
