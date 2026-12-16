@@ -158,11 +158,17 @@
       white-space: pre-line;
     }
 
+    .opt-wrap {
+      margin-top: 8px;
+    }
+
     .opt {
-      display: block;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
       width: 100%;
       text-align: left;
-      margin-top: 8px;
       padding: 10px 12px;
       border: 1px solid #cbd5e1;
       border-radius: 8px;
@@ -170,6 +176,8 @@
       color: var(--text);
       font-size: 0.92rem;
       cursor: pointer;
+      touch-action: pan-y;
+      transition: transform 0.14s ease, background-color 0.14s ease, border-color 0.14s ease;
     }
 
     .opt.sel {
@@ -189,6 +197,28 @@
       background: var(--bad-bg);
       border-color: var(--bad-line);
       color: var(--bad-line);
+    }
+
+    .opt-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex: 0 0 auto;
+    }
+
+    .mark-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      flex: 0 0 auto;
+    }
+
+    .mark-dot.unsure {
+      background: #f59e0b;
+    }
+
+    .mark-dot.ruled {
+      background: #ef4444;
     }
 
     .exp {
@@ -470,12 +500,15 @@
     let baseVocabMap = {};
     let vocabLoaded = false;
 
-    let vocabFilter = "unclassified_all"; // "unclassified_all" | "unknown" | "known"
+    let vocabFilter = "unclassified_all";
     let vocabSingleMode = false;
     let vocabSingleIndex = 0;
     let vocabRevealedMap = {};
     let vocabEditOpenMap = {};
     let vocabClassifyCount = 0;
+
+    let vocabLookupQueue = new Set();
+    let vocabLookupCache = {};
 
     let hiddenMap = {};
     let openReviewMap = {};
@@ -487,10 +520,12 @@
       records = parsedStore.records || {};
       vocabMastery = parsedStore.vocabMastery || {};
       customMeanings = parsedStore.customMeanings || {};
+      vocabLookupCache = parsedStore.vocabLookupCache || {};
     } catch (e) {
       records = {};
       vocabMastery = {};
       customMeanings = {};
+      vocabLookupCache = {};
     }
 
     function setDirty(flag) {
@@ -511,27 +546,60 @@
         localStorage.setItem(STORE_KEY, JSON.stringify({
           records: records,
           vocabMastery: vocabMastery,
-          customMeanings: customMeanings
+          customMeanings: customMeanings,
+          vocabLookupCache: vocabLookupCache
         }));
       } catch (e) {}
     }
 
     function getRec(rKey) {
       if (!records[rKey]) {
-        records[rKey] = { ans: {}, graded: false, notes: {} };
+        records[rKey] = { ans: {}, graded: false, notes: {}, optMarks: {} };
       }
       if (!records[rKey].notes) {
         records[rKey].notes = {};
       }
+      if (!records[rKey].optMarks) {
+        records[rKey].optMarks = {};
+      }
       return records[rKey];
+    }
+
+    function getOptMark(rec, qId, oIdx) {
+      if (!rec || !rec.optMarks) return "";
+      const qMarks = rec.optMarks[qId];
+      if (!qMarks || typeof qMarks !== "object") return "";
+      return qMarks[oIdx] || "";
+    }
+
+    function cycleOptMark(rKey, qId, oIdx, direction) {
+      const rec = getRec(rKey);
+      if (!rec.optMarks[qId]) rec.optMarks[qId] = {};
+      const cur = rec.optMarks[qId][oIdx] || "";
+      let next = "";
+      if (direction === "left") {
+        next = cur === "unsure" ? "" : "unsure";
+      } else if (direction === "right") {
+        next = cur === "ruled" ? "" : "ruled";
+      } else {
+        next = cur === "" ? "unsure" : (cur === "unsure" ? "ruled" : "");
+      }
+      if (next) {
+        rec.optMarks[qId][oIdx] = next;
+      } else {
+        delete rec.optMarks[qId][oIdx];
+      }
+      saveLocalOnly();
+      setDirty(true);
+      render();
     }
 
     function escText(v) {
       return String(v == null ? "" : v)
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
+        .replace(/&/g, "&")
+        .replace(/</g, "<")
+        .replace(/>/g, ">")
+        .replace(/"/g, """);
     }
 
     function formatUnderline(raw) {
@@ -675,7 +743,8 @@
         records[rKey] = {
           ans: Object.assign({}, rObj.userRecord.ans || {}, localRec.ans || {}),
           graded: Boolean(localRec.graded || rObj.userRecord.graded),
-          notes: Object.assign({}, rObj.userRecord.notes || {}, localRec.notes || {})
+          notes: Object.assign({}, rObj.userRecord.notes || {}, localRec.notes || {}),
+          optMarks: Object.assign({}, rObj.userRecord.optMarks || {}, localRec.optMarks || {})
         };
         saveLocalOnly();
       }
@@ -778,7 +847,7 @@
       }, 25000);
     }
 
-        function sendChunkedJsonp(paramsObj, onDone, onFail) {
+    function sendChunkedJsonp(paramsObj, onDone, onFail) {
       const jsonStr = JSON.stringify(paramsObj.data || {});
       const encoded = encodeURIComponent(jsonStr);
       if (encoded.length > 6200) {
@@ -805,7 +874,8 @@
         data: {
           ans: rec.ans || {},
           graded: Boolean(rec.graded),
-          notes: rec.notes || {}
+          notes: rec.notes || {},
+          optMarks: rec.optMarks || {}
         }
       }, function(res) {
         if (res && res.ok !== false) {
@@ -868,7 +938,6 @@
       saveVocabStateChunk(isAuto, afterOne);
     }
 
-
     function syncReviewBars() {
       const isEng = revSub === "영어";
       document.getElementById("engReviewBar").style.display = isEng ? "flex" : "none";
@@ -893,6 +962,45 @@
         }
       }
       render();
+    }
+
+    function lookupKoreanMeaning(lowerWord, onFound) {
+      const key = String(lowerWord || "").trim().toLowerCase();
+      if (!key) return;
+      if (customMeanings[key]) {
+        if (onFound) onFound(customMeanings[key]);
+        return;
+      }
+      if (baseVocabMap[key]) {
+        if (onFound) onFound(baseVocabMap[key]);
+        return;
+      }
+      if (vocabLookupCache[key]) {
+        customMeanings[key] = vocabLookupCache[key];
+        saveLocalOnly();
+        if (onFound) onFound(vocabLookupCache[key]);
+        return;
+      }
+      if (vocabLookupQueue.has(key)) return;
+      vocabLookupQueue.add(key);
+
+      fetch("https://api.mymemory.translated.net/get?q=" + encodeURIComponent(key) + "&langpair=en|ko")
+        .then(function(res) { return res.json(); })
+        .then(function(data) {
+          const translated = data && data.responseData && data.responseData.translatedText
+            ? String(data.responseData.translatedText).trim()
+            : "";
+          if (translated && translated.toLowerCase() !== key && !/^MYMEMORY WARNING/i.test(translated)) {
+            vocabLookupCache[key] = translated;
+            customMeanings[key] = translated;
+            saveLocalOnly();
+            if (onFound) onFound(translated);
+          }
+        })
+        .catch(function() {})
+        .finally(function() {
+          vocabLookupQueue.delete(key);
+        });
     }
 
     function collectQuestionWords() {
@@ -925,7 +1033,7 @@
             const lower = clean.toLowerCase();
             if (lower.length < 3 || stopWords.has(lower)) return;
             if (!seen.has(lower)) {
-              const meaning = customMeanings[lower] || baseVocabMap[lower] || "";
+              const meaning = customMeanings[lower] || baseVocabMap[lower] || vocabLookupCache[lower] || "";
               seen.set(lower, {
                 lower: lower,
                 word: clean,
@@ -978,7 +1086,16 @@
       const st = vocabMastery[item.lower] || "";
       const currentMeaning = (customMeanings[item.lower] != null && customMeanings[item.lower] !== "")
         ? customMeanings[item.lower]
-        : (baseVocabMap[item.lower] || "");
+        : (baseVocabMap[item.lower] || vocabLookupCache[item.lower] || "");
+
+      if (!currentMeaning) {
+        lookupKoreanMeaning(item.lower, function() {
+          if (currentTab === "review" && revSub === "영어" && engSubMode === "word") {
+            render();
+          }
+        });
+      }
+
       const isRevealed = Boolean(vocabRevealedMap[item.lower]);
       const isEditOpen = Boolean(vocabEditOpenMap[item.lower]);
       const statusLabel = st === "known" ? "아는 단어" : (st === "unknown" ? "모르는 단어" : "미분류");
@@ -988,7 +1105,7 @@
         '<div class="vocab-word-hero">' + escText(item.word) + "</div>" +
         '<div class="vocab-meaning' + (isRevealed ? "" : " masked") + '" onclick="toggleVocabReveal(\'' + escText(item.lower) + '\')">' +
           (isRevealed
-            ? (currentMeaning ? escText(currentMeaning) : "등록된 뜻이 없습니다. '뜻 수정'으로 직접 적어두세요.")
+            ? (currentMeaning ? escText(currentMeaning) : "뜻 조회 중이거나 미등록입니다. '뜻 수정'으로 직접 적어두세요.")
             : "뜻 가림 (터치해서 보기)") +
         "</div>" +
         '<div class="vocab-actions">' +
@@ -1007,6 +1124,11 @@
 
     function toggleVocabReveal(lower) {
       vocabRevealedMap[lower] = !vocabRevealedMap[lower];
+      if (vocabRevealedMap[lower] && !customMeanings[lower] && !baseVocabMap[lower] && !vocabLookupCache[lower]) {
+        lookupKoreanMeaning(lower, function() {
+          render();
+        });
+      }
       render();
     }
 
@@ -1074,9 +1196,21 @@
           else if (rec.ans[q.id] === i) cls += " bad";
         }
         const disAttr = rec.graded ? " disabled" : "";
-        return '<button class="' + cls + '"' + disAttr + ' type="button" onclick="choose(' + q.id + "," + i + ",'" + escText(rKey) + "')\">" +
-          formatUnderline(o) +
-        "</button>";
+        const markState = getOptMark(rec, q.id, i);
+        const dotHtml = (markState === "unsure" || markState === "ruled")
+          ? '<span class="opt-right"><span class="mark-dot ' + markState + '"></span></span>'
+          : "";
+
+        return '<div class="opt-wrap">' +
+          '<button class="' + cls + '"' + disAttr +
+          ' data-rkey="' + escText(rKey) + '"' +
+          ' data-qid="' + q.id + '"' +
+          ' data-oidx="' + i + '"' +
+          ' type="button" onclick="choose(' + q.id + "," + i + ",'" + escText(rKey) + "')\">" +
+            '<span>' + formatUnderline(o) + "</span>" +
+            dotHtml +
+          "</button>" +
+        "</div>";
       }).join("");
 
       const expsHtml = (Array.isArray(q.explanations) ? q.explanations : []).map(function(x) {
@@ -1122,6 +1256,54 @@
           "</div>" +
         "</div>" +
       "</div>";
+    }
+
+    function attachOptionSwipeListeners() {
+      document.querySelectorAll(".opt[data-qid]").forEach(function(btn) {
+        if (btn.dataset.swipeBound) return;
+        btn.dataset.swipeBound = "1";
+
+        let startX = 0;
+        let startY = 0;
+        let tracking = false;
+        let swiped = false;
+
+        btn.addEventListener("touchstart", function(e) {
+          if (!e.touches || !e.touches.length) return;
+          startX = e.touches[0].clientX;
+          startY = e.touches[0].clientY;
+          tracking = true;
+          swiped = false;
+        }, { passive: true });
+
+        btn.addEventListener("touchmove", function(e) {
+          if (!tracking || !e.touches || !e.touches.length) return;
+          const dx = e.touches[0].clientX - startX;
+          const dy = e.touches[0].clientY - startY;
+          if (Math.abs(dx) > 18 && Math.abs(dx) > Math.abs(dy) * 1.3) {
+            swiped = true;
+            const clamped = Math.max(-45, Math.min(45, dx));
+            btn.style.transform = "translateX(" + clamped + "px)";
+          }
+        }, { passive: true });
+
+        btn.addEventListener("touchend", function(e) {
+          if (!tracking) return;
+          tracking = false;
+          const endX = (e.changedTouches && e.changedTouches[0]) ? e.changedTouches[0].clientX : startX;
+          const dx = endX - startX;
+          btn.style.transform = "";
+
+          if (swiped && Math.abs(dx) >= 36) {
+            e.preventDefault();
+            e.stopPropagation();
+            const rKey = btn.getAttribute("data-rkey") || selectedRoundKey;
+            const qId = Number(btn.getAttribute("data-qid"));
+            const oIdx = Number(btn.getAttribute("data-oidx"));
+            cycleOptMark(rKey, qId, oIdx, dx < 0 ? "left" : "right");
+          }
+        }, { passive: false });
+      });
     }
 
     function renderReviewTab() {
@@ -1182,6 +1364,7 @@
       container.innerHTML = items.map(function(entry) {
         return renderQuestionCard(entry.q, entry.rKey, entry.rec, true);
       }).join("");
+      attachOptionSwipeListeners();
     }
 
     function render() {
@@ -1235,12 +1418,14 @@
             '<button class="btn" type="button" onclick="moveSingle(1)">다음 문제 ▶</button>' +
           "</div>";
         container.innerHTML = renderQuestionCard(currentQ, rKey, rec, false) + navBottomHtml;
+        attachOptionSwipeListeners();
         return;
       }
 
       container.innerHTML = viewQs.map(function(q) {
         return renderQuestionCard(q, rKey, rec, false);
       }).join("");
+      attachOptionSwipeListeners();
     }
 
     function moveSingle(delta) {
@@ -1420,7 +1605,7 @@
     document.getElementById("resetBtn").onclick = function() {
       if (!activeRound) return;
       const prevNotes = getRec(selectedRoundKey).notes || {};
-      records[selectedRoundKey] = { ans: {}, graded: false, notes: prevNotes };
+      records[selectedRoundKey] = { ans: {}, graded: false, notes: prevNotes, optMarks: {} };
       wrongOnly = false;
       singleIndex = 0;
       document.getElementById("wrongBtn").classList.remove("active");
