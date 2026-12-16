@@ -200,7 +200,7 @@
     }
 
     .opt-right {
-      display: flex;
+      display: inline-flex;
       align-items: center;
       gap: 6px;
       flex: 0 0 auto;
@@ -210,6 +210,7 @@
       width: 9px;
       height: 9px;
       border-radius: 50%;
+      display: inline-block;
       flex: 0 0 auto;
     }
 
@@ -782,7 +783,7 @@
           roundsMetaCache = sortRoundsDesc(data.roundsMeta);
         }
 
-if (data.roundData && typeof data.roundData === "object") {
+        if (data.roundData && typeof data.roundData === "object") {
           activateRoundObject(data.roundData, cleanTarget);
           return;
         }
