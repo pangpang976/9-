@@ -618,10 +618,10 @@
 
       function escText(v) {
         return String(v == null ? "" : v)
-          .replace(/&/g, "&amp;")
-          .replace(/</g, "&lt;")
-          .replace(/>/g, "&gt;")
-          .replace(/"/g, "&quot;");
+          .replace(/&/g, "&")
+          .replace(/</g, "<")
+          .replace(/>/g, ">")
+          .replace(/"/g, """);
       }
 
       function formatUnderline(raw) {
@@ -873,7 +873,6 @@
           if (data.vocabState && typeof data.vocabState === "object") {
             const serverMastery = normalizeMasteryMap(data.vocabState.mastery);
             const serverMeanings = normalizeMeaningMap(data.vocabState.customMeanings);
-            // 로컬에 이미 분류된 기록을 우선 보존하되 서버 기록과 합침
             vocabMastery = Object.assign({}, serverMastery, vocabMastery);
             customMeanings = Object.assign({}, serverMeanings, customMeanings);
             saveLocalOnly();
@@ -1080,7 +1079,6 @@
 
         const seen = new Map();
 
-        // 1) 단어장 시트/API에 등록된 전체 단어 먼저 포함
         baseVocabWords.forEach(function(item) {
           if (!item || !item.lower) return;
           seen.set(item.lower, {
@@ -1091,7 +1089,6 @@
           });
         });
 
-        // 2) 회차별 영어 문항에서 등장한 단어도 합쳐서 포함
         Object.keys(roundCacheMap).forEach(function(rKey) {
           const rObj = roundCacheMap[rKey];
           const qs = Array.isArray(rObj && rObj.questions) ? rObj.questions : [];
@@ -1122,14 +1119,16 @@
         return Array.from(seen.values());
       }
 
-      // loadVocabData 안쪽 (vocabState 병합 부분)
-if (data.vocabState && typeof data.vocabState === "object") {
-  const serverMastery = normalizeMasteryMap(data.vocabState.mastery);
-  const serverMeanings = normalizeMeaningMap(data.vocabState.customMeanings);
-  vocabMastery = Object.assign({}, serverMastery, vocabMastery);
-  customMeanings = Object.assign({}, serverMeanings, customMeanings);
-  saveLocalOnly();
-}
+      function getFilteredVocabList() {
+        const allWords = collectAllVocabWords();
+        if (vocabFilter === "unknown") {
+          return allWords.filter(function(item) { return vocabMastery[item.lower] === "unknown"; });
+        }
+        if (vocabFilter === "known") {
+          return allWords.filter(function(item) { return vocabMastery[item.lower] === "known"; });
+        }
+        return allWords.filter(function(item) { return !vocabMastery[item.lower]; });
+      }
 
       function renderVocabCard(item) {
         const st = vocabMastery[item.lower] || "";
@@ -1447,7 +1446,6 @@ if (data.vocabState && typeof data.vocabState === "object") {
             return;
           }
 
-          // 처음 50개 먼저 표출하고, 나머지는 백그라운드에서 뜻 미리 조회
           scheduleBackgroundVocabPrefetch(allFiltered);
 
           if (vocabSingleMode) {
