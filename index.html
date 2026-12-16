@@ -782,7 +782,7 @@
           roundsMetaCache = sortRoundsDesc(data.roundsMeta);
         }
 
-        if (data.roundData && typeof data.roundData === "object") {
+if (data.roundData && typeof data.roundData === "object") {
           activateRoundObject(data.roundData, cleanTarget);
           return;
         }
@@ -800,6 +800,11 @@
             ? (sortedAll.find(function(r) { return String(r.round) === cleanTarget; }) || sortedAll[0])
             : sortedAll[0];
           activateRoundObject(picked, cleanTarget);
+          return;
+        }
+
+        if (Array.isArray(data.questions)) {
+          activateRoundObject(data, cleanTarget);
           return;
         }
 
