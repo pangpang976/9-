@@ -1122,17 +1122,14 @@
         return Array.from(seen.values());
       }
 
-      function getFilteredVocabList() {
-        const allWords = collectAllVocabWords();
-        if (vocabFilter === "unknown") {
-          return allWords.filter(function(item) { return vocabMastery[item.lower] === "unknown"; });
-        }
-        if (vocabFilter === "known") {
-          return allWords.filter(function(item) { return vocabMastery[item.lower] === "known"; });
-        }
-        // '미분류 · 전체'에서는 이미 분류된 단어는 제외하고 미분류 단어만 표시
-        return allWords.filter(function(item) { return !vocabMastery[item.lower]; });
-      }
+      // loadVocabData 안쪽 (vocabState 병합 부분)
+if (data.vocabState && typeof data.vocabState === "object") {
+  const serverMastery = normalizeMasteryMap(data.vocabState.mastery);
+  const serverMeanings = normalizeMeaningMap(data.vocabState.customMeanings);
+  vocabMastery = Object.assign({}, serverMastery, vocabMastery);
+  customMeanings = Object.assign({}, serverMeanings, customMeanings);
+  saveLocalOnly();
+}
 
       function renderVocabCard(item) {
         const st = vocabMastery[item.lower] || "";
