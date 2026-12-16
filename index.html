@@ -292,6 +292,21 @@
       margin-bottom: 16px;
     }
 
+    .vocab-banner {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+      padding: 10px 12px;
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      font-size: 0.84rem;
+      color: var(--muted);
+    }
+
     .vocab-word-hero {
       text-align: center;
       font-size: 1.85rem;
@@ -464,6 +479,7 @@
     (function() {
       const API_URL = "https://script.google.com/macros/s/AKfycbwLf5eoOW12WrnpFtwwYUioXHNJ8kGeUjkWw1O-ZVRBwFTO4kIEYZP6RuChMW6UaQZkKg/exec";
       const STORE_KEY = "labor9_full_v1";
+      const INITIAL_BATCH_SIZE = 50;
       const AUTO_SAVE_EVERY = 10;
 
       let roundsMetaCache = [];
@@ -485,17 +501,20 @@
       let vocabMastery = {};
       let customMeanings = {};
       let baseVocabMap = {};
+      let baseVocabWords = [];
       let vocabLoaded = false;
 
       let vocabFilter = "unclassified_all";
       let vocabSingleMode = false;
       let vocabSingleIndex = 0;
+      let vocabVisibleLimit = INITIAL_BATCH_SIZE;
       let vocabRevealedMap = {};
       let vocabEditOpenMap = {};
       let vocabClassifyCount = 0;
 
       let vocabLookupQueue = new Set();
       let vocabLookupCache = {};
+      let bgPrefetchTimer = null;
 
       let hiddenMap = {};
       let openReviewMap = {};
@@ -503,12 +522,38 @@
       let isDirty = false;
       let retryTargetName = "round";
 
+      function normalizeMasteryMap(raw) {
+        const out = {};
+        if (!raw || typeof raw !== "object") return out;
+        Object.keys(raw).forEach(function(k) {
+          const cleanKey = String(k || "").trim().toLowerCase();
+          const val = raw[k];
+          if (cleanKey && (val === "known" || val === "unknown")) {
+            out[cleanKey] = val;
+          }
+        });
+        return out;
+      }
+
+      function normalizeMeaningMap(raw) {
+        const out = {};
+        if (!raw || typeof raw !== "object") return out;
+        Object.keys(raw).forEach(function(k) {
+          const cleanKey = String(k || "").trim().toLowerCase();
+          const val = raw[k] == null ? "" : String(raw[k]).trim();
+          if (cleanKey && val) {
+            out[cleanKey] = val;
+          }
+        });
+        return out;
+      }
+
       try {
         const parsedStore = JSON.parse(localStorage.getItem(STORE_KEY) || "{}");
         records = parsedStore.records || {};
-        vocabMastery = parsedStore.vocabMastery || {};
-        customMeanings = parsedStore.customMeanings || {};
-        vocabLookupCache = parsedStore.vocabLookupCache || {};
+        vocabMastery = normalizeMasteryMap(parsedStore.vocabMastery);
+        customMeanings = normalizeMeaningMap(parsedStore.customMeanings);
+        vocabLookupCache = normalizeMeaningMap(parsedStore.vocabLookupCache);
       } catch (e) {}
 
       function setStatus(msg) {
@@ -572,11 +617,11 @@
       }
 
       function escText(v) {
-return String(v == null ? "" : v)
-          .replace(/&/g, "&amp;")
-          .replace(/</g, "&lt;")
-          .replace(/>/g, "&gt;")
-          .replace(/"/g, "&quot;");
+        return String(v == null ? "" : v)
+          .replace(/&/g, "&")
+          .replace(/</g, "<")
+          .replace(/>/g, ">")
+          .replace(/"/g, """);
       }
 
       function formatUnderline(raw) {
@@ -785,6 +830,7 @@ return String(v == null ? "" : v)
 
       function loadVocabData(forceRefresh) {
         if (vocabLoaded && !forceRefresh) {
+          vocabVisibleLimit = INITIAL_BATCH_SIZE;
           render();
           return;
         }
@@ -796,21 +842,45 @@ return String(v == null ? "" : v)
             return;
           }
 
-          const list = Array.isArray(data.vocab) ? data.vocab : (Array.isArray(data.words) ? data.words : []);
+          const list = Array.isArray(data.vocab)
+            ? data.vocab
+            : (Array.isArray(data.words) ? data.words : (Array.isArray(data.items) ? data.items : []));
+
           baseVocabMap = {};
+          baseVocabWords = [];
+          const seenBase = new Set();
+
           list.forEach(function(item) {
-            if (!item || !item.word) return;
-            const k = String(item.word).trim().toLowerCase();
-            if (k && item.meaning) baseVocabMap[k] = String(item.meaning).trim();
+            if (!item) return;
+            const rawWord = typeof item === "string" ? item : item.word;
+            if (!rawWord) return;
+            const cleanWord = String(rawWord).trim();
+            const k = cleanWord.toLowerCase();
+            if (!k) return;
+            const meaning = typeof item === "string" ? "" : String(item.meaning || item.ko || "").trim();
+            if (meaning) baseVocabMap[k] = meaning;
+            if (!seenBase.has(k)) {
+              seenBase.add(k);
+              baseVocabWords.push({
+                lower: k,
+                word: cleanWord,
+                meaning: meaning,
+                source: item.source || "단어장"
+              });
+            }
           });
 
           if (data.vocabState && typeof data.vocabState === "object") {
-            vocabMastery = Object.assign({}, data.vocabState.mastery || {}, vocabMastery);
-            customMeanings = Object.assign({}, data.vocabState.customMeanings || {}, customMeanings);
+            const serverMastery = normalizeMasteryMap(data.vocabState.mastery);
+            const serverMeanings = normalizeMeaningMap(data.vocabState.customMeanings);
+            // 로컬에 이미 분류된 기록을 우선 보존하되 서버 기록과 합침
+            vocabMastery = Object.assign({}, serverMastery, vocabMastery);
+            customMeanings = Object.assign({}, serverMeanings, customMeanings);
             saveLocalOnly();
           }
 
           vocabLoaded = true;
+          vocabVisibleLimit = INITIAL_BATCH_SIZE;
           setStatus("영어 단어장 준비됨");
           render();
         }, function(errMsg) {
@@ -915,29 +985,32 @@ return String(v == null ? "" : v)
 
         if (tab === "review") {
           syncReviewBars();
-          if (revSub === "영어" && engSubMode === "word" && !vocabLoaded) {
-            loadVocabData(false);
-            return;
+          if (revSub === "영어" && engSubMode === "word") {
+            vocabVisibleLimit = INITIAL_BATCH_SIZE;
+            if (!vocabLoaded) {
+              loadVocabData(false);
+              return;
+            }
           }
         }
         render();
       }
 
-      function lookupKoreanMeaning(lowerWord, onFound) {
+      function getKnownMeaning(lowerWord) {
+        const key = String(lowerWord || "").trim().toLowerCase();
+        if (!key) return "";
+        if (customMeanings[key]) return customMeanings[key];
+        if (baseVocabMap[key]) return baseVocabMap[key];
+        if (vocabLookupCache[key]) return vocabLookupCache[key];
+        return "";
+      }
+
+      function lookupKoreanMeaning(lowerWord, onFound, silentBg) {
         const key = String(lowerWord || "").trim().toLowerCase();
         if (!key) return;
-        if (customMeanings[key]) {
-          if (onFound) onFound(customMeanings[key]);
-          return;
-        }
-        if (baseVocabMap[key]) {
-          if (onFound) onFound(baseVocabMap[key]);
-          return;
-        }
-        if (vocabLookupCache[key]) {
-          customMeanings[key] = vocabLookupCache[key];
-          saveLocalOnly();
-          if (onFound) onFound(vocabLookupCache[key]);
+        const existing = getKnownMeaning(key);
+        if (existing) {
+          if (onFound) onFound(existing);
           return;
         }
         if (vocabLookupQueue.has(key)) return;
@@ -953,7 +1026,7 @@ return String(v == null ? "" : v)
               vocabLookupCache[key] = translated;
               customMeanings[key] = translated;
               saveLocalOnly();
-              if (onFound) onFound(translated);
+              if (!silentBg && onFound) onFound(translated);
             }
           })
           .catch(function() {})
@@ -962,7 +1035,37 @@ return String(v == null ? "" : v)
           });
       }
 
-      function collectQuestionWords() {
+      function scheduleBackgroundVocabPrefetch(allWords) {
+        if (bgPrefetchTimer) {
+          clearTimeout(bgPrefetchTimer);
+          bgPrefetchTimer = null;
+        }
+        if (!Array.isArray(allWords) || allWords.length <= INITIAL_BATCH_SIZE) return;
+
+        const restWords = allWords.slice(INITIAL_BATCH_SIZE).filter(function(w) {
+          return !getKnownMeaning(w.lower) && !vocabLookupQueue.has(w.lower);
+        });
+        if (!restWords.length) return;
+
+        bgPrefetchTimer = setTimeout(function() {
+          let idx = 0;
+          const stepSize = 8;
+          function pump() {
+            if (currentTab !== "review" || revSub !== "영어" || engSubMode !== "word") return;
+            const slice = restWords.slice(idx, idx + stepSize);
+            slice.forEach(function(item) {
+              lookupKoreanMeaning(item.lower, null, true);
+            });
+            idx += stepSize;
+            if (idx < restWords.length) {
+              bgPrefetchTimer = setTimeout(pump, 350);
+            }
+          }
+          pump();
+        }, 180);
+      }
+
+      function collectAllVocabWords() {
         const stopWords = new Set([
           "the", "and", "for", "that", "with", "this", "from", "have", "has", "had",
           "are", "was", "were", "been", "being", "will", "would", "could", "should",
@@ -976,6 +1079,19 @@ return String(v == null ? "" : v)
         ]);
 
         const seen = new Map();
+
+        // 1) 단어장 시트/API에 등록된 전체 단어 먼저 포함
+        baseVocabWords.forEach(function(item) {
+          if (!item || !item.lower) return;
+          seen.set(item.lower, {
+            lower: item.lower,
+            word: item.word,
+            meaning: getKnownMeaning(item.lower) || item.meaning || "",
+            source: item.source || "단어장"
+          });
+        });
+
+        // 2) 회차별 영어 문항에서 등장한 단어도 합쳐서 포함
         Object.keys(roundCacheMap).forEach(function(rKey) {
           const rObj = roundCacheMap[rKey];
           const qs = Array.isArray(rObj && rObj.questions) ? rObj.questions : [];
@@ -995,7 +1111,7 @@ return String(v == null ? "" : v)
                 seen.set(lower, {
                   lower: lower,
                   word: clean,
-                  meaning: customMeanings[lower] || baseVocabMap[lower] || vocabLookupCache[lower] || "",
+                  meaning: getKnownMeaning(lower),
                   source: rKey + " · 문 " + q.id
                 });
               }
@@ -1003,38 +1119,29 @@ return String(v == null ? "" : v)
           });
         });
 
-        if (seen.size === 0 && Object.keys(baseVocabMap).length > 0) {
-          Object.keys(baseVocabMap).forEach(function(lower) {
-            seen.set(lower, {
-              lower: lower,
-              word: lower,
-              meaning: customMeanings[lower] || baseVocabMap[lower] || "",
-              source: "단어장"
-            });
-          });
-        }
         return Array.from(seen.values());
       }
 
       function getFilteredVocabList() {
-        const allWords = collectQuestionWords();
-        if (vocabFilter === "unknown") return allWords.filter(function(item) { return vocabMastery[item.lower] === "unknown"; });
-        if (vocabFilter === "known") return allWords.filter(function(item) { return vocabMastery[item.lower] === "known"; });
-        const unclassified = allWords.filter(function(item) { return !vocabMastery[item.lower]; });
-        const classified = allWords.filter(function(item) { return Boolean(vocabMastery[item.lower]); });
-        return unclassified.concat(classified);
+        const allWords = collectAllVocabWords();
+        if (vocabFilter === "unknown") {
+          return allWords.filter(function(item) { return vocabMastery[item.lower] === "unknown"; });
+        }
+        if (vocabFilter === "known") {
+          return allWords.filter(function(item) { return vocabMastery[item.lower] === "known"; });
+        }
+        // '미분류 · 전체'에서는 이미 분류된 단어는 제외하고 미분류 단어만 표시
+        return allWords.filter(function(item) { return !vocabMastery[item.lower]; });
       }
 
       function renderVocabCard(item) {
         const st = vocabMastery[item.lower] || "";
-        const currentMeaning = (customMeanings[item.lower] != null && customMeanings[item.lower] !== "")
-          ? customMeanings[item.lower]
-          : (baseVocabMap[item.lower] || vocabLookupCache[item.lower] || "");
+        const currentMeaning = getKnownMeaning(item.lower);
 
         if (!currentMeaning) {
           lookupKoreanMeaning(item.lower, function() {
             if (currentTab === "review" && revSub === "영어" && engSubMode === "word") render();
-          });
+          }, false);
         }
 
         const isRevealed = Boolean(vocabRevealedMap[item.lower]);
@@ -1245,8 +1352,8 @@ return String(v == null ? "" : v)
           el.onclick = function() {
             const lower = decodeURIComponent(el.getAttribute("data-vtoggle") || "");
             vocabRevealedMap[lower] = !vocabRevealedMap[lower];
-            if (vocabRevealedMap[lower] && !customMeanings[lower] && !baseVocabMap[lower] && !vocabLookupCache[lower]) {
-              lookupKoreanMeaning(lower, function() { render(); });
+            if (vocabRevealedMap[lower] && !getKnownMeaning(lower)) {
+              lookupKoreanMeaning(lower, function() { render(); }, false);
             }
             render();
           };
@@ -1266,7 +1373,9 @@ return String(v == null ? "" : v)
             const enc = btn.getAttribute("data-vsave") || "";
             const lower = decodeURIComponent(enc);
             const inp = container.querySelector('[data-vinput="' + enc + '"]');
-            customMeanings[lower] = inp ? inp.value.trim() : "";
+            const trimmed = inp ? inp.value.trim() : "";
+            if (trimmed) customMeanings[lower] = trimmed;
+            else delete customMeanings[lower];
             vocabRevealedMap[lower] = true;
             vocabEditOpenMap[lower] = false;
             saveLocalOnly();
@@ -1282,12 +1391,20 @@ return String(v == null ? "" : v)
             const beforeList = getFilteredVocabList();
             const curIdx = beforeList.findIndex(function(item) { return item.lower === lower; });
 
-            if (statusVal) vocabMastery[lower] = statusVal;
+            if (vocabMastery[lower] === statusVal) delete vocabMastery[lower];
+            else if (statusVal) vocabMastery[lower] = statusVal;
             else delete vocabMastery[lower];
 
             const afterList = getFilteredVocabList();
-            if (curIdx !== -1 && afterList.length > 0) vocabSingleIndex = Math.min(curIdx, afterList.length - 1);
-            else if (vocabSingleIndex >= afterList.length) vocabSingleIndex = Math.max(0, afterList.length - 1);
+            if (vocabFilter === "unclassified_all") {
+              if (vocabSingleIndex >= afterList.length) {
+                vocabSingleIndex = Math.max(0, afterList.length - 1);
+              }
+            } else if (curIdx !== -1 && afterList.length > 0) {
+              vocabSingleIndex = Math.min(curIdx, afterList.length - 1);
+            } else if (vocabSingleIndex >= afterList.length) {
+              vocabSingleIndex = Math.max(0, afterList.length - 1);
+            }
 
             saveLocalOnly();
             setDirty(true);
@@ -1301,6 +1418,14 @@ return String(v == null ? "" : v)
             render();
           };
         });
+
+        const loadMoreVBtn = document.getElementById("loadMoreVocabBtn");
+        if (loadMoreVBtn) {
+          loadMoreVBtn.onclick = function() {
+            vocabVisibleLimit += INITIAL_BATCH_SIZE;
+            render();
+          };
+        }
 
         const prevQ = document.getElementById("prevQBtn");
         const nextQ = document.getElementById("nextQBtn");
@@ -1319,25 +1444,44 @@ return String(v == null ? "" : v)
         const container = document.getElementById("viewContainer");
 
         if (revSub === "영어" && engSubMode === "word") {
-          const vList = getFilteredVocabList();
-          if (!vList.length) {
+          const allFiltered = getFilteredVocabList();
+          if (!allFiltered.length) {
             container.innerHTML = '<div class="card">해당 조건의 단어가 없습니다.</div>';
             return;
           }
+
+          // 처음 50개 먼저 표출하고, 나머지는 백그라운드에서 뜻 미리 조회
+          scheduleBackgroundVocabPrefetch(allFiltered);
+
           if (vocabSingleMode) {
-            if (vocabSingleIndex >= vList.length) vocabSingleIndex = 0;
-            if (vocabSingleIndex < 0) vocabSingleIndex = vList.length - 1;
+            if (vocabSingleIndex >= allFiltered.length) vocabSingleIndex = 0;
+            if (vocabSingleIndex < 0) vocabSingleIndex = allFiltered.length - 1;
             container.innerHTML =
-              renderVocabCard(vList[vocabSingleIndex]) +
+              '<div class="vocab-banner"><span>표시 중: ' + (vocabSingleIndex + 1) + " / " + allFiltered.length + '단어</span><span>초기 50개 우선 표시 · 나머지 백그라운드 준비</span></div>' +
+              renderVocabCard(allFiltered[vocabSingleIndex]) +
               '<div class="single-nav-bottom">' +
                 '<button class="btn" id="prevVBtn" type="button">◀ 이전 단어</button>' +
-                '<span style="font-weight:700;">' + (vocabSingleIndex + 1) + " / " + vList.length + "</span>" +
+                '<span style="font-weight:700;">' + (vocabSingleIndex + 1) + " / " + allFiltered.length + "</span>" +
                 '<button class="btn" id="nextVBtn" type="button">다음 단어 ▶</button>' +
               "</div>";
             bindRenderedEvents();
             return;
           }
-          container.innerHTML = vList.map(renderVocabCard).join("");
+
+          const visibleSlice = allFiltered.slice(0, vocabVisibleLimit);
+          const hasMore = allFiltered.length > visibleSlice.length;
+          const bannerHtml =
+            '<div class="vocab-banner">' +
+              "<span>전체 " + allFiltered.length + "단어 중 <b>" + visibleSlice.length + "개</b> 표시</span>" +
+              "<span>나머지 단어 뜻 백그라운드 로딩 중</span>" +
+            "</div>";
+          const moreBtnHtml = hasMore
+            ? '<div class="single-nav-bottom" style="justify-content:center;">' +
+                '<button class="btn primary" id="loadMoreVocabBtn" type="button">다음 ' + Math.min(INITIAL_BATCH_SIZE, allFiltered.length - visibleSlice.length) + "개 더 보기 (" + visibleSlice.length + " / " + allFiltered.length + ")</button>" +
+              "</div>"
+            : "";
+
+          container.innerHTML = bannerHtml + visibleSlice.map(renderVocabCard).join("") + moreBtnHtml;
           bindRenderedEvents();
           return;
         }
@@ -1484,9 +1628,12 @@ return String(v == null ? "" : v)
           btn.classList.add("active");
           revSub = btn.getAttribute("data-rsub");
           syncReviewBars();
-          if (revSub === "영어" && engSubMode === "word" && !vocabLoaded) {
-            loadVocabData(false);
-            return;
+          if (revSub === "영어" && engSubMode === "word") {
+            vocabVisibleLimit = INITIAL_BATCH_SIZE;
+            if (!vocabLoaded) {
+              loadVocabData(false);
+              return;
+            }
           }
           render();
         };
@@ -1496,6 +1643,7 @@ return String(v == null ? "" : v)
         engSubMode = "word";
         this.classList.add("active");
         document.getElementById("engModeItemBtn").classList.remove("active");
+        vocabVisibleLimit = INITIAL_BATCH_SIZE;
         syncReviewBars();
         if (!vocabLoaded) {
           loadVocabData(false);
@@ -1518,6 +1666,7 @@ return String(v == null ? "" : v)
           btn.classList.add("active");
           vocabFilter = btn.getAttribute("data-vfilter");
           vocabSingleIndex = 0;
+          vocabVisibleLimit = INITIAL_BATCH_SIZE;
           render();
         };
       });
