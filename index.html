@@ -14,16 +14,15 @@
       line-height: 1.55;
       font-size: 16px;
     }
-    /* 태블릿(600px 이상) 글씨 크기 약 20% 확대 */
     @media (min-width: 600px) {
       body { font-size: 19px; line-height: 1.65; }
       header { font-size: 1.2rem; padding: 15px 20px; }
       button, select, textarea, input { font-size: 1.02rem; }
-      .opt { padding: 12px 15px; }
+      .opt { padding: 13px 16px; }
       .stem { font-size: 1.08rem; }
       .passage { font-size: 1.02rem; padding: 14px; }
       .exp { font-size: 1rem; }
-      .vocab-word { font-size: 2.3rem !important; }
+      .vocab-word { font-size: 2.3rem; }
     }
 
     header {
@@ -63,11 +62,11 @@
       border-radius: 8px; padding: 10px; margin: 8px 0 10px; font-size: 0.94em;
     }
 
-    /* 선지 및 알쏭달쏭(주황 점)/확실히 아님(빨간 점) 표시 */
     .opt-row { display: flex; gap: 6px; align-items: stretch; margin-top: 8px; }
     .opt {
       flex: 1; text-align: left; background: #fff; padding: 10px 12px;
       line-height: 1.45; display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      touch-action: pan-y;
     }
     .opt.sel { background: #eff6ff; border-color: #1e3a8a; font-weight: 700; }
     .opt.mark-unsure { border-style: dashed; border-color: #f59e0b; background: #fffbeb; }
@@ -75,9 +74,6 @@
     .mark-dot { width: 10px; height: 10px; border-radius: 50%; flex: 0 0 auto; display: none; }
     .mark-dot.unsure { display: inline-block; background: #f59e0b; }
     .mark-dot.ruled { display: inline-block; background: #ef4444; }
-    .mark-btn { padding: 0 10px; font-size: 0.8em; border-radius: 8px; white-space: nowrap; }
-    .mark-btn.unsure-on { background: #fef3c7; border-color: #f59e0b; color: #92400e; }
-    .mark-btn.ruled-on { background: #fee2e2; border-color: #ef4444; color: #991b1b; }
 
     .exp { display: none; margin-top: 12px; padding-top: 12px; border-top: 1px dashed #cbd5e1; font-size: 0.92em; }
     .exp.show { display: block; }
@@ -92,7 +88,6 @@
     .nav-num.done { background: #dbeafe; border-color: #93c5fd; color: #1e3a8a; }
     .nav-num.curr { background: #1e3a8a; color: #fff; border-color: #1e3a8a; }
 
-    /* 영어 단어장(오늘 회차 출현 단어 + 뜻 가림 + 알아요/몰라요) */
     .vocab-card { text-align: center; padding: 18px 14px; }
     .vocab-word { font-size: 1.95rem; font-weight: 800; color: #0f172a; margin: 6px 0 12px; }
     .vocab-meaning {
@@ -121,7 +116,6 @@
       <button data-sub="행정법총론" type="button">행정법총론</button>
     </div>
 
-    <!-- 문제풀기 영역 -->
     <div id="solveView">
       <div class="bar wrap-bar">
         <select id="roundSel"></select>
@@ -133,11 +127,11 @@
       <div id="list"><div class="card">데이터를 불러오는 중입니다...</div></div>
       <div class="bar wrap-bar" style="justify-content:center; margin-top:16px;">
         <button class="primary" id="gradeBtn" type="button">채점 및 해설</button>
+        <button id="saveSyncBtn" type="button">저장(동기화)</button>
         <button id="resetBtn" type="button">초기화</button>
       </div>
     </div>
 
-    <!-- 복습 영역 -->
     <div id="reviewView" style="display:none;">
       <div class="bar wrap-bar">
         <button id="revMarkBtn" class="active" type="button">표시 선지 모아보기</button>
@@ -146,7 +140,6 @@
         <button id="revMorningBtn" type="button">아침 8시 개념 질문</button>
       </div>
 
-      <!-- 단어장 전용 컨트롤 -->
       <div id="vocabControls" class="card" style="display:none;">
         <div class="bar wrap-bar" style="margin-bottom:8px;">
           <button id="vFilterUnclassified" class="active" type="button">미분류</button>
@@ -167,7 +160,7 @@
 
   <script>
     const API_URL = "https://script.google.com/macros/s/AKfycbxIcP-d6FGxhhBpG1Q5X74wuT54u7QYMGq_ariy_sOeKkoGF3E6CDjarF_459SlP5veaA/exec";
-    const STORAGE_KEY = "labor9_mock_state_v2";
+    const STORAGE_KEY = "labor9_mock_state_v3";
 
     let rounds = [];
     let idxRound = 0;
@@ -179,21 +172,20 @@
     let ansMap = {};
     let gradedRounds = {};
     let revealedMap = {};
-    let optMarks = {};      // "unsure" (주황 점) | "ruled" (빨간 점)
+    let optMarks = {};
     let qaDrafts = {};
 
-    // vocab_known_unknown.json과 동일 구조로 유지
     let knownWords = new Set();
     let unknownWords = new Set();
     let customMeanings = {};
     let vocabLookupQueue = new Set();
     let vocabRevealed = {};
-    let vocabFilter = "unclassified"; // "unclassified" | "unknown" | "known"
+    let vocabFilter = "unclassified";
     let vocabSingleMode = false;
     let vocabSingleIdx = 0;
 
     let activeTab = "solve";
-    let reviewMode = "marks"; // "marks" | "wrong" | "vocab" | "morning"
+    let reviewMode = "marks";
 
     function loadState() {
       try {
@@ -278,7 +270,7 @@
           const translated = data && data.responseData && data.responseData.translatedText
             ? String(data.responseData.translatedText).trim()
             : "";
-          if (translated && translated.toLowerCase() !== key) {
+          if (translated && translated.toLowerCase() !== key && !/^MYMEMORY WARNING/i.test(translated)) {
             customMeanings[key] = translated;
             saveState();
             if (onFound) onFound(translated);
@@ -288,7 +280,6 @@
         .finally(function() { vocabLookupQueue.delete(key); });
     }
 
-    // 현재 선택한 회차(오늘 문제)에 출현한 영어 단어만 추출
     function collectTodayEnglishWords() {
       const stopWords = new Set([
         "the","and","for","that","with","this","from","have","has","had","are","was","were",
@@ -334,8 +325,53 @@
       return Array.from(map.values());
     }
 
+    function syncToServer(showAlert) {
+      saveState();
+      const r = rounds[idxRound];
+      const rKey = r ? getRoundKey(r, idxRound) : "";
+
+      const payload = {
+        action: "syncAll",
+        vocab: {
+          updatedAt: new Date().toISOString().slice(0, 10),
+          known: Array.from(knownWords),
+          unknown: Array.from(unknownWords),
+          customMeanings: customMeanings
+        },
+        examRecord: r ? {
+          roundKey: rKey,
+          round: r.round || rKey,
+          graded: Boolean(gradedRounds[rKey]),
+          answers: ansMap,
+          optMarks: optMarks,
+          qaDrafts: qaDrafts,
+          updatedAt: new Date().toISOString()
+        } : null
+      };
+
+      fetch(API_URL, {
+        method: "POST",
+        mode: "no-cors",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(payload)
+      })
+        .then(function() {
+          if (showAlert) alert("로컬 저장 및 서버 동기화 요청을 완료했습니다.");
+        })
+        .catch(function() {
+          if (showAlert) alert("로컬에는 저장되었으나 서버 전송 중 오류가 발생했습니다.");
+        });
+    }
+
     window.onExamData = function(data) {
       loadState();
+      if (data && data.vocab) {
+        if (Array.isArray(data.vocab.known)) data.vocab.known.forEach(function(w) { knownWords.add(w); });
+        if (Array.isArray(data.vocab.unknown)) data.vocab.unknown.forEach(function(w) { unknownWords.add(w); });
+        if (data.vocab.customMeanings && typeof data.vocab.customMeanings === "object") {
+          customMeanings = Object.assign({}, data.vocab.customMeanings, customMeanings);
+        }
+      }
       const list = document.getElementById("list");
       const topBar = document.getElementById("topBar");
       if (!data || !Array.isArray(data.rounds) || data.rounds.length === 0) {
@@ -356,6 +392,13 @@
       });
       render();
     };
+
+    function cycleOptionMark(mKey) {
+      const curr = optMarks[mKey] || "";
+      optMarks[mKey] = curr === "" ? "unsure" : (curr === "unsure" ? "ruled" : "");
+      saveState();
+      render();
+    }
 
     function buildQuestionCard(r, rKey, q) {
       const qKey = getQKey(rKey, q.id);
@@ -400,35 +443,29 @@
         btn.appendChild(txtSpan);
         btn.appendChild(dot);
 
+        let startX = 0;
+        let swiped = false;
+        btn.addEventListener("touchstart", function(e) {
+          if (!e.touches || !e.touches[0]) return;
+          startX = e.touches[0].clientX;
+          swiped = false;
+        }, { passive: true });
+        btn.addEventListener("touchmove", function(e) {
+          if (!e.touches || !e.touches[0]) return;
+          if (Math.abs(e.touches[0].clientX - startX) > 45) swiped = true;
+        }, { passive: true });
+        btn.addEventListener("touchend", function() {
+          if (swiped) cycleOptionMark(mKey);
+        });
+
         btn.onclick = function() {
+          if (swiped) return;
           ansMap[qKey] = oIdx;
           saveState();
           render();
         };
 
-        const unsureBtn = document.createElement("button");
-        unsureBtn.type = "button";
-        unsureBtn.className = "mark-btn" + (mark === "unsure" ? " unsure-on" : "");
-        unsureBtn.textContent = "아리송";
-        unsureBtn.onclick = function() {
-          optMarks[mKey] = mark === "unsure" ? "" : "unsure";
-          saveState();
-          render();
-        };
-
-        const ruledBtn = document.createElement("button");
-        ruledBtn.type = "button";
-        ruledBtn.className = "mark-btn" + (mark === "ruled" ? " ruled-on" : "");
-        ruledBtn.textContent = "제외";
-        ruledBtn.onclick = function() {
-          optMarks[mKey] = mark === "ruled" ? "" : "ruled";
-          saveState();
-          render();
-        };
-
         row.appendChild(btn);
-        row.appendChild(unsureBtn);
-        row.appendChild(ruledBtn);
         card.appendChild(row);
       });
 
@@ -838,7 +875,6 @@
       }
     }
 
-    // 이벤트 연결
     document.getElementById("tabSolve").onclick = function() {
       activeTab = "solve";
       this.classList.add("active");
@@ -971,9 +1007,13 @@
         }
       }
       gradedRounds[rKey] = true;
-      saveState();
+      syncToServer(false);
       render();
       window.scrollTo(0, 0);
+    };
+
+    document.getElementById("saveSyncBtn").onclick = function() {
+      syncToServer(true);
     };
 
     document.getElementById("resetBtn").onclick = function() {
