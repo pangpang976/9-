@@ -98,6 +98,7 @@
     .vocab-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; margin-top: 8px; }
     .btn-know { background: #dcfce7; border-color: #16a34a; color: #166534; }
     .btn-unknow { background: #fee2e2; border-color: #dc2626; color: #991b1b; }
+    .status-note { font-size: 0.84em; color: #475569; margin-left: auto; }
   </style>
 </head>
 <body>
@@ -121,13 +122,15 @@
         <select id="roundSel"></select>
         <button id="modeToggleBtn" type="button">모드: 전체목록</button>
         <button id="wrongBtn" type="button">오답만 보기</button>
+        <button id="serverLoadBtn" type="button">서버 불러오기</button>
+        <button id="serverSaveBtn" type="button">서버 저장</button>
       </div>
       <div id="scoreBox" class="card" style="display:none;"></div>
       <div id="singleNav" class="card" style="display:none;"></div>
       <div id="list"><div class="card">데이터를 불러오는 중입니다...</div></div>
       <div class="bar wrap-bar" style="justify-content:center; margin-top:16px;">
         <button class="primary" id="gradeBtn" type="button">채점 및 해설</button>
-        <button id="saveSyncBtn" type="button">저장(동기화)</button>
+        <button id="saveSyncBtn" type="button">서버 저장</button>
         <button id="resetBtn" type="button">초기화</button>
       </div>
     </div>
@@ -148,9 +151,12 @@
           <button id="vSingleToggle" type="button" style="margin-left:auto;">한단어씩</button>
         </div>
         <div class="bar wrap-bar" style="margin-bottom:0; font-size:0.84em;">
-          <button id="exportVocabBtn" type="button">vocab_known_unknown.json 저장(다운로드)</button>
-          <button id="importVocabBtn" type="button">vocab_known_unknown.json 불러오기</button>
+          <button id="vocabServerSaveBtn" class="primary" type="button">분류 서버 저장</button>
+          <button id="vocabServerLoadBtn" type="button">분류 서버 불러오기</button>
+          <button id="exportVocabBtn" type="button">백업 다운로드</button>
+          <button id="importVocabBtn" type="button">파일 불러오기</button>
           <input id="importVocabInput" type="file" accept=".json" style="display:none;" />
+          <span id="syncStatus" class="status-note"></span>
         </div>
       </div>
 
@@ -160,7 +166,8 @@
 
   <script>
     const API_URL = "https://script.google.com/macros/s/AKfycbxIcP-d6FGxhhBpG1Q5X74wuT54u7QYMGq_ariy_sOeKkoGF3E6CDjarF_459SlP5veaA/exec";
-    const STORAGE_KEY = "labor9_mock_state_v3";
+    const STORAGE_KEYS = ["labor9_mock_state_v3", "labor9_mock_state_v2", "labor9_mock_state_v1"];
+    const PRIMARY_KEY = STORAGE_KEYS[0];
 
     let rounds = [];
     let idxRound = 0;
@@ -187,25 +194,32 @@
     let activeTab = "solve";
     let reviewMode = "marks";
 
-    function loadState() {
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (!raw) return;
-        const st = JSON.parse(raw);
-        if (st.ansMap) ansMap = st.ansMap;
-        if (st.gradedRounds) gradedRounds = st.gradedRounds;
-        if (st.revealedMap) revealedMap = st.revealedMap;
-        if (st.optMarks) optMarks = st.optMarks;
-        if (st.qaDrafts) qaDrafts = st.qaDrafts;
-        if (Array.isArray(st.known)) knownWords = new Set(st.known);
-        if (Array.isArray(st.unknown)) unknownWords = new Set(st.unknown);
-        if (st.customMeanings) customMeanings = st.customMeanings;
-      } catch (e) {}
+    function setSyncStatus(msg) {
+      const el = document.getElementById("syncStatus");
+      if (el) el.textContent = msg || "";
+    }
+
+    function loadLocalStates() {
+      STORAGE_KEYS.slice().reverse().forEach(function(key) {
+        try {
+          const raw = localStorage.getItem(key);
+          if (!raw) return;
+          const st = JSON.parse(raw);
+          if (st.ansMap) ansMap = Object.assign({}, ansMap, st.ansMap);
+          if (st.gradedRounds) gradedRounds = Object.assign({}, gradedRounds, st.gradedRounds);
+          if (st.revealedMap) revealedMap = Object.assign({}, revealedMap, st.revealedMap);
+          if (st.optMarks) optMarks = Object.assign({}, optMarks, st.optMarks);
+          if (st.qaDrafts) qaDrafts = Object.assign({}, qaDrafts, st.qaDrafts);
+          if (Array.isArray(st.known)) st.known.forEach(function(w) { knownWords.add(w); });
+          if (Array.isArray(st.unknown)) st.unknown.forEach(function(w) { unknownWords.add(w); });
+          if (st.customMeanings) customMeanings = Object.assign({}, customMeanings, st.customMeanings);
+        } catch (e) {}
+      });
     }
 
     function saveState() {
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        localStorage.setItem(PRIMARY_KEY, JSON.stringify({
           ansMap,
           gradedRounds,
           revealedMap,
@@ -223,6 +237,78 @@
     }
     function getQKey(rKey, qId) { return rKey + ":" + qId; }
     function isRoundGraded(rKey) { return Boolean(gradedRounds[rKey]); }
+
+    function parseRoundNum(r) {
+      const m = String((r && r.round) || "").match(/(\d+)/);
+      return m ? parseInt(m[1], 10) : 0;
+    }
+
+    function hydrateRecordsFromServer(data) {
+      if (!data) return;
+
+      if (data.vocab) {
+        if (Array.isArray(data.vocab.known)) {
+          knownWords = new Set(data.vocab.known);
+        }
+        if (Array.isArray(data.vocab.unknown)) {
+          unknownWords = new Set(data.vocab.unknown);
+        }
+        if (data.vocab.customMeanings && typeof data.vocab.customMeanings === "object") {
+          customMeanings = Object.assign({}, data.vocab.customMeanings, customMeanings);
+        }
+      }
+
+      const cloudRounds = (data.cloudRecords && data.cloudRecords.rounds && typeof data.cloudRecords.rounds === "object")
+        ? data.cloudRecords.rounds
+        : {};
+
+      rounds.forEach(function(r, i) {
+        const rKey = getRoundKey(r, i);
+        const rec = Object.assign(
+          {},
+          (r.userRecord && typeof r.userRecord === "object") ? r.userRecord : {},
+          cloudRounds[rKey] || {}
+        );
+
+        const srcAns = rec.answers || rec.ans || {};
+        Object.keys(srcAns).forEach(function(k) {
+          const fullKey = k.indexOf(":") !== -1 ? k : getQKey(rKey, k);
+          if (ansMap[fullKey] === undefined) ansMap[fullKey] = srcAns[k];
+        });
+
+        const srcMarks = rec.optMarks || {};
+        Object.keys(srcMarks).forEach(function(k) {
+          const fullKey = k.split(":").length >= 3 ? k : (rKey + ":" + k);
+          if (!optMarks[fullKey]) optMarks[fullKey] = srcMarks[k];
+        });
+
+        const srcQa = rec.qaDrafts || rec.qa || {};
+        Object.keys(srcQa).forEach(function(k) {
+          const fullKey = k.indexOf(":") !== -1 ? k : getQKey(rKey, k);
+          if (!qaDrafts[fullKey]) qaDrafts[fullKey] = srcQa[k];
+        });
+
+        if (rec.graded) {
+          gradedRounds[rKey] = true;
+        }
+      });
+
+      saveState();
+    }
+
+    function fetchServerData(showToast) {
+      if (showToast) setSyncStatus("서버에서 불러오는 중...");
+      const old = document.getElementById("jsonpLoader");
+      if (old) old.remove();
+      const s = document.createElement("script");
+      s.id = "jsonpLoader";
+      s.src = API_URL + "?callback=onExamData&_=" + Date.now();
+      s.onerror = function() {
+        setSyncStatus("서버 불러오기 실패");
+        document.getElementById("list").innerHTML = '<div class="card">Apps Script 연결에 실패했습니다.</div>';
+      };
+      document.body.appendChild(s);
+    }
 
     function getQuestionMetaBadge(q) {
       const rawYear = q && q.year != null ? String(q.year).trim() : "";
@@ -349,6 +435,7 @@
         } : null
       };
 
+      setSyncStatus("서버 저장 중...");
       fetch(API_URL, {
         method: "POST",
         mode: "no-cors",
@@ -356,22 +443,17 @@
         body: JSON.stringify(payload)
       })
         .then(function() {
-          if (showAlert) alert("로컬 저장 및 서버 동기화 요청을 완료했습니다.");
+          setSyncStatus("서버 저장 요청 완료 (" + new Date().toLocaleTimeString() + ")");
+          if (showAlert) alert("로컬 저장 및 서버 저장 요청을 완료했습니다.");
         })
         .catch(function() {
+          setSyncStatus("서버 저장 실패 (로컬 보관됨)");
           if (showAlert) alert("로컬에는 저장되었으나 서버 전송 중 오류가 발생했습니다.");
         });
     }
 
     window.onExamData = function(data) {
-      loadState();
-      if (data && data.vocab) {
-        if (Array.isArray(data.vocab.known)) data.vocab.known.forEach(function(w) { knownWords.add(w); });
-        if (Array.isArray(data.vocab.unknown)) data.vocab.unknown.forEach(function(w) { unknownWords.add(w); });
-        if (data.vocab.customMeanings && typeof data.vocab.customMeanings === "object") {
-          customMeanings = Object.assign({}, data.vocab.customMeanings, customMeanings);
-        }
-      }
+      loadLocalStates();
       const list = document.getElementById("list");
       const topBar = document.getElementById("topBar");
       if (!data || !Array.isArray(data.rounds) || data.rounds.length === 0) {
@@ -379,8 +461,14 @@
         list.innerHTML = '<div class="card">회차 데이터가 없습니다.</div>';
         return;
       }
-      rounds = data.rounds;
-      idxRound = rounds.length - 1;
+
+      rounds = data.rounds.slice().sort(function(a, b) {
+        return parseRoundNum(b) - parseRoundNum(a);
+      });
+      idxRound = 0; // 최신 회차 우선
+
+      hydrateRecordsFromServer(data);
+
       const sel = document.getElementById("roundSel");
       sel.innerHTML = "";
       rounds.forEach(function(r, i) {
@@ -390,6 +478,7 @@
         if (i === idxRound) op.selected = true;
         sel.appendChild(op);
       });
+      setSyncStatus("서버 동기화 완료");
       render();
     };
 
@@ -918,6 +1007,12 @@
       renderReview();
     };
 
+    document.getElementById("vocabServerSaveBtn").onclick = function() { syncToServer(true); };
+    document.getElementById("vocabServerLoadBtn").onclick = function() { fetchServerData(true); };
+    document.getElementById("serverSaveBtn").onclick = function() { syncToServer(true); };
+    document.getElementById("serverLoadBtn").onclick = function() { fetchServerData(true); };
+    document.getElementById("saveSyncBtn").onclick = function() { syncToServer(true); };
+
     document.getElementById("exportVocabBtn").onclick = function() {
       const payload = {
         updatedAt: new Date().toISOString().slice(0, 10),
@@ -1012,10 +1107,6 @@
       window.scrollTo(0, 0);
     };
 
-    document.getElementById("saveSyncBtn").onclick = function() {
-      syncToServer(true);
-    };
-
     document.getElementById("resetBtn").onclick = function() {
       const r = rounds[idxRound];
       if (!r) return;
@@ -1035,12 +1126,7 @@
       render();
     };
 
-    const s = document.createElement("script");
-    s.src = API_URL + "?callback=onExamData&_=" + Date.now();
-    s.onerror = function() {
-      document.getElementById("list").innerHTML = '<div class="card">Apps Script 연결에 실패했습니다.</div>';
-    };
-    document.body.appendChild(s);
+    fetchServerData(false);
   </script>
 </body>
 </html>
