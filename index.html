@@ -122,12 +122,15 @@
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      padding: 10px 12px;
+      padding: 11px 13px;
       border: 1px solid var(--border);
       border-radius: 8px;
       margin-bottom: 8px;
       cursor: pointer;
       background: #fff;
+      user-select: none;
+      touch-action: pan-y;
+      transition: transform 0.14s ease, background-color 0.14s ease, border-color 0.14s ease;
     }
     .opt.selected { border-color: var(--primary); background: var(--primary-soft); }
     .opt.mark-unsure {
@@ -142,26 +145,6 @@
     .opt.mark-ruled .opt-label { text-decoration: line-through; }
     .opt.correct { border-color: var(--ok); background: var(--ok-bg); }
     .opt.wrong { border-color: var(--bad); background: var(--bad-bg); }
-    .mark-group { display: flex; gap: 4px; flex-shrink: 0; }
-    .mark-btn {
-      border: 1px solid var(--border);
-      background: #fff;
-      border-radius: 6px;
-      padding: 4px 8px;
-      font-size: 12px;
-      cursor: pointer;
-    }
-    .mark-btn.active-unsure {
-      background: var(--unsure-bg);
-      border-color: var(--unsure-border);
-      font-weight: 700;
-    }
-    .mark-btn.active-ruled {
-      background: var(--bad-bg);
-      border-color: var(--bad);
-      color: var(--bad);
-      font-weight: 700;
-    }
     .explain {
       margin-top: 10px;
       padding: 12px;
@@ -280,7 +263,7 @@
           done = true;
           cleanup();
           reject(new Error("응답 시간 초과"));
-        }, timeoutMs || 15000);
+        }, timeoutMs || 35000);
 
         function cleanup() {
           clearTimeout(timer);
@@ -372,7 +355,6 @@
         };
       });
 
-      // 최신 회차 우선(내림차순)
       state.rounds = Object.keys(metaMap)
         .sort((a, b) => b.localeCompare(a, "ko", { numeric: true }))
         .map(k => metaMap[k]);
@@ -383,7 +365,7 @@
       if (!rk) return;
       if (state.loadedRounds[rk] && Array.isArray(state.questionsByRound[rk])) return;
 
-      const data = await jsonpRequest({ action: "questions", round: rk }, 15000);
+      const data = await jsonpRequest({ action: "questions", round: rk }, 35000);
       if (data && data.ok !== false && Array.isArray(data.questions)) {
         const match = data.questions.find(item => normRound(item.round || item.title) === rk) || data.questions[0];
         if (match && Array.isArray(match.questions)) {
@@ -425,8 +407,7 @@
       if (note) note.textContent = "";
 
       try {
-        // 1단계: 회차 목록 + 풀이 기록 우선 조회
-        const initData = await jsonpRequest({ action: "list" }, 15000);
+        const initData = await jsonpRequest({ action: "list" }, 35000);
         if (!initData || initData.ok === false) {
           throw new Error((initData && initData.error) || "응답 오류");
         }
@@ -438,15 +419,12 @@
           state.currentRound = state.rounds.length ? state.rounds[0].round : "";
         }
 
-        // 2단계: 현재 선택된 최신 회차 문항 먼저 로드
         if (state.currentRound && !state.loadedRounds[state.currentRound]) {
           await loadSingleRoundQuestions(state.currentRound, true);
         }
 
         state.singleIndex = 0;
         renderAll();
-
-        // 3단계: 나머지 회차는 백그라운드에서 순차 로드
         prefetchRemainingRoundsInBackground();
       } catch (err) {
         header.textContent = "9급 고용노동직 모의고사 — 연결 오류";
@@ -454,10 +432,12 @@
       }
     }
 
-    async function saveToServer() {
-      const rk = normRound(state.currentRound);
+    async function saveToServer(roundKey, options) {
+      const opts = options || {};
+      const rk = normRound(roundKey || state.currentRound);
       if (!rk) return;
       const rec = ensureRecord(rk);
+      const note = document.getElementById("LoadNote");
       const payload = {
         action: "saveRecord",
         record: {
@@ -482,10 +462,78 @@
           headers: { "Content-Type": "text/plain;charset=utf-8" },
           body: JSON.stringify(payload)
         });
-        alert(rk + " 풀이 기록을 서버에 저장 요청했습니다.");
+        if (note) note.textContent = rk + " 서버 저장 완료";
+        if (!opts.silent) alert(rk + " 풀이 기록을 서버에 저장 요청했습니다.");
       } catch (err) {
-        alert("서버 저장 실패: " + err);
+        if (note) note.textContent = rk + " 서버 저장 실패";
+        if (!opts.silent) alert("서버 저장 실패: " + err);
       }
+    }
+
+    function cycleSlideMark(rec, qIdStr, idxStr, direction) {
+      if (!rec.optMarks[qIdStr]) rec.optMarks[qIdStr] = {};
+      const cur = rec.optMarks[qIdStr][idxStr] || "";
+      let next = "";
+      if (direction === "left") {
+        // 왼쪽 슬라이드: 소거(ruled) <-> 해제
+        next = cur === "ruled" ? "" : "ruled";
+      } else {
+        // 오른쪽 슬라이드: 모호(unsure) <-> 해제
+        next = cur === "unsure" ? "" : "unsure";
+      }
+      rec.optMarks[qIdStr][idxStr] = next;
+      renderAll();
+      saveToServer(state.currentRound, { silent: true });
+    }
+
+    function bindOptionSwipe(optEl, rec, qIdStr, idxStr) {
+      let startX = 0;
+      let startY = 0;
+      let tracking = false;
+      let swiped = false;
+      const threshold = 42;
+
+      optEl.addEventListener("pointerdown", ev => {
+        if (ev.button !== undefined && ev.button !== 0 && ev.pointerType === "mouse") return;
+        startX = ev.clientX;
+        startY = ev.clientY;
+        tracking = true;
+        swiped = false;
+      });
+
+      optEl.addEventListener("pointermove", ev => {
+        if (!tracking) return;
+        const dx = ev.clientX - startX;
+        const dy = ev.clientY - startY;
+        if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+          swiped = true;
+          const clamped = Math.max(-64, Math.min(64, dx));
+          optEl.style.transform = "translateX(" + clamped + "px)";
+        }
+      });
+
+      function endSwipe(ev) {
+        if (!tracking) return;
+        tracking = false;
+        const dx = (ev && typeof ev.clientX === "number" ? ev.clientX : startX) - startX;
+        optEl.style.transform = "";
+        if (swiped && Math.abs(dx) >= threshold) {
+          optEl.dataset.swiped = "1";
+          cycleSlideMark(rec, qIdStr, idxStr, dx < 0 ? "left" : "right");
+          setTimeout(() => { delete optEl.dataset.swiped; }, 220);
+        }
+      }
+
+      optEl.addEventListener("pointerup", endSwipe);
+      optEl.addEventListener("pointercancel", endSwipe);
+
+      optEl.addEventListener("contextmenu", ev => {
+        ev.preventDefault();
+        if (!rec.optMarks[qIdStr]) rec.optMarks[qIdStr] = {};
+        rec.optMarks[qIdStr][idxStr] = "";
+        renderAll();
+        saveToServer(state.currentRound, { silent: true });
+      });
     }
 
     function renderRoundSelect() {
@@ -592,7 +640,8 @@
         }
 
         (q.options || []).forEach((optText, idx) => {
-          const markVal = qMarks[String(idx)] || "";
+          const idxStr = String(idx);
+          const markVal = qMarks[idxStr] || "";
           const opt = document.createElement("div");
           opt.className = "opt";
           if (picked === idx) opt.classList.add("selected");
@@ -608,36 +657,10 @@
           label.innerHTML = sanitizeRichText(optText);
           opt.appendChild(label);
 
-          const markGroup = document.createElement("div");
-          markGroup.className = "mark-group";
-
-          const unsureBtn = document.createElement("button");
-          unsureBtn.type = "button";
-          unsureBtn.className = "mark-btn" + (markVal === "unsure" ? " active-unsure" : "");
-          unsureBtn.textContent = "모호(황)";
-          unsureBtn.addEventListener("click", ev => {
-            ev.stopPropagation();
-            if (!rec.optMarks[qIdStr]) rec.optMarks[qIdStr] = {};
-            rec.optMarks[qIdStr][String(idx)] = markVal === "unsure" ? "" : "unsure";
-            renderAll();
-          });
-
-          const ruledBtn = document.createElement("button");
-          ruledBtn.type = "button";
-          ruledBtn.className = "mark-btn" + (markVal === "ruled" ? " active-ruled" : "");
-          ruledBtn.textContent = "소거(적)";
-          ruledBtn.addEventListener("click", ev => {
-            ev.stopPropagation();
-            if (!rec.optMarks[qIdStr]) rec.optMarks[qIdStr] = {};
-            rec.optMarks[qIdStr][String(idx)] = markVal === "ruled" ? "" : "ruled";
-            renderAll();
-          });
-
-          markGroup.appendChild(unsureBtn);
-          markGroup.appendChild(ruledBtn);
-          opt.appendChild(markGroup);
+          bindOptionSwipe(opt, rec, qIdStr, idxStr);
 
           opt.addEventListener("click", () => {
+            if (opt.dataset.swiped === "1") return;
             rec.ans[qIdStr] = idx;
             renderAll();
           });
@@ -712,13 +735,14 @@
       renderAll();
     });
 
-    document.getElementById("GradeBtn").addEventListener("click", () => {
+    document.getElementById("GradeBtn").addEventListener("click", async () => {
       const rec = ensureRecord(state.currentRound);
       rec.graded = true;
       renderAll();
+      await saveToServer(state.currentRound, { silent: true });
     });
 
-    document.getElementById("ResetBtn").addEventListener("click", () => {
+    document.getElementById("ResetBtn").addEventListener("click", async () => {
       if (!confirm("현재 회차의 풀이 기록을 초기화할까요?")) return;
       const rk = normRound(state.currentRound);
       state.recordsByRound[rk] = {
@@ -726,11 +750,12 @@
         ans: {}, optMarks: {}, singleGraded: {}, qa: {}
       };
       renderAll();
+      await saveToServer(rk, { silent: true });
     });
 
     document.getElementById("ReloadBtn").addEventListener("click", fetchFromServer);
-    document.getElementById("SaveTopBtn").addEventListener("click", saveToServer);
-    document.getElementById("SaveBottomBtn").addEventListener("click", saveToServer);
+    document.getElementById("SaveTopBtn").addEventListener("click", () => saveToServer(state.currentRound));
+    document.getElementById("SaveBottomBtn").addEventListener("click", () => saveToServer(state.currentRound));
 
     fetchFromServer();
   </script>
