@@ -17,6 +17,8 @@
       --ok-bg: #e9f7ef;
       --bad: #b42318;
       --bad-bg: #fef3f2;
+      --unsure-bg: #fff8db;
+      --unsure-border: #d4a106;
     }
     * { box-sizing: border-box; }
     body {
@@ -128,8 +130,19 @@
       background: #fff;
     }
     .opt.selected { border-color: var(--primary); background: var(--primary-soft); }
+    .opt.mark-unsure {
+      border-color: var(--unsure-border);
+      background: var(--unsure-bg);
+    }
+    .opt.mark-ruled {
+      border-color: var(--bad);
+      background: var(--bad-bg);
+      color: var(--bad);
+    }
+    .opt.mark-ruled .opt-label { text-decoration: line-through; }
     .opt.correct { border-color: var(--ok); background: var(--ok-bg); }
     .opt.wrong { border-color: var(--bad); background: var(--bad-bg); }
+    .mark-group { display: flex; gap: 4px; flex-shrink: 0; }
     .mark-btn {
       border: 1px solid var(--border);
       background: #fff;
@@ -137,6 +150,17 @@
       padding: 4px 8px;
       font-size: 12px;
       cursor: pointer;
+    }
+    .mark-btn.active-unsure {
+      background: var(--unsure-bg);
+      border-color: var(--unsure-border);
+      font-weight: 700;
+    }
+    .mark-btn.active-ruled {
+      background: var(--bad-bg);
+      border-color: var(--bad);
+      color: var(--bad);
+      font-weight: 700;
     }
     .explain {
       margin-top: 10px;
@@ -147,19 +171,15 @@
       font-size: 14px;
       line-height: 1.55;
     }
-    .footer-actions {
+    .footer-actions, .single-nav {
       display: flex;
       flex-wrap: wrap;
       justify-content: center;
       gap: 8px;
       margin-top: 18px;
     }
-    .single-nav {
-      display: none;
-      justify-content: space-between;
-      gap: 8px;
-      margin-bottom: 12px;
-    }
+    .single-nav { display: none; justify-content: space-between; margin-top: 0; margin-bottom: 12px; }
+    .load-note { font-size: 12px; color: var(--muted); }
   </style>
 </head>
 <body>
@@ -186,6 +206,7 @@
       <button id="WrongOnlyBtn" class="chip" type="button">오답만 보기</button>
       <button id="ReloadBtn" class="btn" type="button">서버 불러오기</button>
       <button id="SaveTopBtn" class="btn" type="button">서버 저장</button>
+      <span id="LoadNote" class="load-note"></span>
     </div>
 
     <div id="ScoreBox" class="score-box"></div>
@@ -206,20 +227,20 @@
   </main>
 
   <script>
-    // ▼ 현재 사용 중인 Apps Script 웹 앱(/exec) 주소로 맞추세요.
     const API_URL = "https://script.google.com/macros/s/AKfycbwh_C7gHv7nCEWUznIuIvxJFjHZe3C-X8d9NRQN_WWOwcer-klmzn5kFDiDnObCIGB1cA/exec";
 
     const state = {
       tab: "solve",
       subject: "ALL",
-      viewMode: "all", // "all" | "single"
+      viewMode: "all",
       wrongOnly: false,
       singleIndex: 0,
       rounds: [],
       currentRound: "",
       questionsByRound: {},
       recordsByRound: {},
-      lastError: ""
+      loadedRounds: {},
+      bgLoading: false
     };
 
     function normRound(val) {
@@ -232,67 +253,76 @@
       return normRound(roundKey) + "::" + String(qId);
     }
 
-    function normalizeQuestionsPayload(rawQuestions, rawRounds) {
-      const map = {};
-      const titles = {};
+    function sanitizeRichText(htmlOrText) {
+      const raw = String(htmlOrText || "");
+      const container = document.createElement("div");
+      container.innerHTML = raw;
+      container.querySelectorAll("script,style,iframe,object,embed").forEach(el => el.remove());
+      container.querySelectorAll("*").forEach(el => {
+        const tag = el.tagName.toLowerCase();
+        if (!["u", "b", "strong", "em", "i", "br", "span", "mark"].includes(tag)) {
+          const text = document.createTextNode(el.textContent || "");
+          el.replaceWith(text);
+        } else {
+          [...el.attributes].forEach(attr => el.removeAttribute(attr.name));
+        }
+      });
+      return container.innerHTML;
+    }
 
-      if (Array.isArray(rawRounds)) {
-        rawRounds.forEach(r => {
-          const rk = normRound(r && (r.round || r.title));
-          if (rk) titles[rk] = r.title || rk;
-        });
-      }
+    function jsonpRequest(paramsObj, timeoutMs) {
+      return new Promise((resolve, reject) => {
+        const cbName = "__gas_cb_" + Date.now() + "_" + Math.floor(Math.random() * 100000);
+        const script = document.createElement("script");
+        let done = false;
+        const timer = setTimeout(() => {
+          if (done) return;
+          done = true;
+          cleanup();
+          reject(new Error("응답 시간 초과"));
+        }, timeoutMs || 15000);
 
-      if (Array.isArray(rawQuestions)) {
-        rawQuestions.forEach(entry => {
-          if (!entry) return;
-          const rk = normRound(entry.round || entry.title);
-          if (!rk) return;
-          titles[rk] = entry.title || titles[rk] || rk;
-          const qs = Array.isArray(entry.questions) ? entry.questions : [];
-          map[rk] = qs;
-        });
-      } else if (rawQuestions && typeof rawQuestions === "object") {
-        Object.keys(rawQuestions).forEach(k => {
-          const rk = normRound(k);
-          const v = rawQuestions[k];
-          if (Array.isArray(v)) {
-            map[rk] = v;
-          } else if (v && Array.isArray(v.questions)) {
-            titles[rk] = v.title || titles[rk] || rk;
-            map[rk] = v.questions;
-          }
-        });
-      }
+        function cleanup() {
+          clearTimeout(timer);
+          try { delete window[cbName]; } catch (_) { window[cbName] = undefined; }
+          if (script.parentNode) script.parentNode.removeChild(script);
+        }
 
-      const roundKeys = Object.keys(map).sort();
-      const roundsList = roundKeys.map(rk => ({
-        round: rk,
-        title: titles[rk] || ("9급 고용노동직 모의고사 (" + rk + ")"),
-        count: (map[rk] || []).length
-      }));
+        window[cbName] = data => {
+          if (done) return;
+          done = true;
+          cleanup();
+          resolve(data);
+        };
 
-      return { map, roundsList };
+        const query = Object.keys(paramsObj)
+          .map(k => encodeURIComponent(k) + "=" + encodeURIComponent(paramsObj[k]))
+          .join("&");
+        const sep = API_URL.indexOf("?") === -1 ? "?" : "&";
+        script.src = API_URL + sep + query + "&callback=" + encodeURIComponent(cbName) + "&_t=" + Date.now();
+        script.onerror = () => {
+          if (done) return;
+          done = true;
+          cleanup();
+          reject(new Error("스크립트 로드 실패"));
+        };
+        document.body.appendChild(script);
+      });
     }
 
     function normalizeRecordsPayload(rawRecords) {
       const out = {};
       if (!rawRecords || typeof rawRecords !== "object") return out;
-
       Object.keys(rawRecords).forEach(k => {
         const rk = normRound(k);
         const item = rawRecords[k] || {};
         const nested = item.record && typeof item.record === "object" ? item.record : {};
-        const ans = Object.assign({}, nested.ans || {}, item.ans || {}, item.answers || {});
-        const optMarks = Object.assign({}, nested.optMarks || {}, item.optMarks || {});
-        const graded = Boolean(item.graded || nested.graded);
-
         out[rk] = {
           round: rk,
           updatedAt: item.updatedAt || nested.updatedAt || "",
-          graded: graded,
-          ans: ans,
-          optMarks: optMarks,
+          graded: Boolean(item.graded || nested.graded),
+          ans: Object.assign({}, nested.ans || {}, item.ans || {}, item.answers || {}),
+          optMarks: Object.assign({}, nested.optMarks || {}, item.optMarks || {}),
           singleGraded: Object.assign({}, nested.singleGraded || {}, item.singleGraded || {}),
           qa: Object.assign({}, nested.qa || {}, item.qa || {})
         };
@@ -304,91 +334,123 @@
       const rk = normRound(roundKey);
       if (!state.recordsByRound[rk]) {
         state.recordsByRound[rk] = {
-          round: rk,
-          updatedAt: "",
-          graded: false,
-          ans: {},
-          optMarks: {},
-          singleGraded: {},
-          qa: {}
+          round: rk, updatedAt: "", graded: false,
+          ans: {}, optMarks: {}, singleGraded: {}, qa: {}
         };
       }
       return state.recordsByRound[rk];
     }
 
-    function loadViaJsonp(url, timeoutMs) {
-      return new Promise((resolve, reject) => {
-        const cbName = "__gas_cb_" + Date.now() + "_" + Math.floor(Math.random() * 100000);
-        const script = document.createElement("script");
-        let done = false;
+    function mergeRoundMetaAndQuestions(data) {
+      const fromRounds = Array.isArray(data.rounds) ? data.rounds : [];
+      const fromQuestions = Array.isArray(data.questions) ? data.questions : [];
+      const metaMap = {};
 
-        const timer = setTimeout(() => {
-          if (done) return;
-          done = true;
-          cleanup();
-          reject(new Error("JSONP 응답 시간 초과"));
-        }, timeoutMs || 15000);
-
-        function cleanup() {
-          clearTimeout(timer);
-          try { delete window[cbName]; } catch (_) { window[cbName] = undefined; }
-          if (script.parentNode) script.parentNode.removeChild(script);
-        }
-
-        window[cbName] = function(data) {
-          if (done) return;
-          done = true;
-          cleanup();
-          resolve(data);
+      fromRounds.forEach(r => {
+        const rk = normRound(r && (r.round || r.title));
+        if (!rk) return;
+        metaMap[rk] = {
+          round: rk,
+          title: r.title || ("9급 고용노동직 모의고사 (" + rk + ")"),
+          count: Number(r.count || 0)
         };
-
-        const sep = url.indexOf("?") === -1 ? "?" : "&";
-        script.src = url + sep + "action=list&callback=" + encodeURIComponent(cbName) + "&_t=" + Date.now();
-        script.onerror = function() {
-          if (done) return;
-          done = true;
-          cleanup();
-          reject(new Error("스크립트 로드 실패"));
-        };
-        document.body.appendChild(script);
       });
+
+      fromQuestions.forEach(entry => {
+        if (!entry) return;
+        const rk = normRound(entry.round || entry.title);
+        if (!rk) return;
+        const qs = Array.isArray(entry.questions) ? entry.questions : [];
+        if (qs.length > 0) {
+          state.questionsByRound[rk] = qs;
+          state.loadedRounds[rk] = true;
+        }
+        metaMap[rk] = {
+          round: rk,
+          title: entry.title || (metaMap[rk] && metaMap[rk].title) || ("9급 고용노동직 모의고사 (" + rk + ")"),
+          count: qs.length || (metaMap[rk] && metaMap[rk].count) || 0
+        };
+      });
+
+      // 최신 회차 우선(내림차순)
+      state.rounds = Object.keys(metaMap)
+        .sort((a, b) => b.localeCompare(a, "ko", { numeric: true }))
+        .map(k => metaMap[k]);
+    }
+
+    async function loadSingleRoundQuestions(roundKey, silent) {
+      const rk = normRound(roundKey);
+      if (!rk) return;
+      if (state.loadedRounds[rk] && Array.isArray(state.questionsByRound[rk])) return;
+
+      const data = await jsonpRequest({ action: "questions", round: rk }, 15000);
+      if (data && data.ok !== false && Array.isArray(data.questions)) {
+        const match = data.questions.find(item => normRound(item.round || item.title) === rk) || data.questions[0];
+        if (match && Array.isArray(match.questions)) {
+          state.questionsByRound[rk] = match.questions;
+          state.loadedRounds[rk] = true;
+          const meta = state.rounds.find(r => r.round === rk);
+          if (meta) meta.count = match.questions.length;
+        }
+      }
+      if (!silent) renderAll();
+    }
+
+    async function prefetchRemainingRoundsInBackground() {
+      if (state.bgLoading) return;
+      state.bgLoading = true;
+      const note = document.getElementById("LoadNote");
+      try {
+        const pending = state.rounds.map(r => r.round).filter(rk => !state.loadedRounds[rk]);
+        for (let i = 0; i < pending.length; i++) {
+          const rk = pending[i];
+          if (note) note.textContent = "나머지 회차 로딩 중 (" + (i + 1) + "/" + pending.length + ")";
+          try {
+            await loadSingleRoundQuestions(rk, true);
+          } catch (_) {}
+          if (rk === state.currentRound) renderAll();
+        }
+        if (note) note.textContent = "전체 " + state.rounds.length + "회차 준비 완료";
+      } finally {
+        state.bgLoading = false;
+      }
     }
 
     async function fetchFromServer() {
       const header = document.getElementById("HeaderTitle");
       const list = document.getElementById("ListArea");
-      header.textContent = "9급 고용노동직 모의고사 — 불러오는 중...";
-      list.innerHTML = '<div class="card">서버에서 데이터를 불러오는 중입니다...</div>';
+      const note = document.getElementById("LoadNote");
+      header.textContent = "9급 고용노동직 모의고사 — 최신 회차 불러오는 중...";
+      list.innerHTML = '<div class="card">최신 회차부터 먼저 불러오는 중입니다...</div>';
+      if (note) note.textContent = "";
 
       try {
-        let data;
-        try {
-          data = await loadViaJsonp(API_URL, 15000);
-        } catch (_) {
-          const sep = API_URL.indexOf("?") === -1 ? "?" : "&";
-          const res = await fetch(API_URL + sep + "action=list&_t=" + Date.now(), { cache: "no-store" });
-          data = await res.json();
+        // 1단계: 회차 목록 + 풀이 기록 우선 조회
+        const initData = await jsonpRequest({ action: "list" }, 15000);
+        if (!initData || initData.ok === false) {
+          throw new Error((initData && initData.error) || "응답 오류");
         }
 
-        if (!data || data.ok === false) {
-          throw new Error((data && data.error) || "응답 데이터가 올바르지 않습니다.");
-        }
+        state.recordsByRound = normalizeRecordsPayload(initData.records);
+        mergeRoundMetaAndQuestions(initData);
 
-        const qNorm = normalizeQuestionsPayload(data.questions, data.rounds);
-        state.questionsByRound = qNorm.map;
-        state.rounds = qNorm.roundsList;
-        state.recordsByRound = normalizeRecordsPayload(data.records);
-        state.lastError = "";
-
-        if (!state.currentRound || !state.questionsByRound[state.currentRound]) {
+        if (!state.currentRound || !state.rounds.some(r => r.round === state.currentRound)) {
           state.currentRound = state.rounds.length ? state.rounds[0].round : "";
         }
+
+        // 2단계: 현재 선택된 최신 회차 문항 먼저 로드
+        if (state.currentRound && !state.loadedRounds[state.currentRound]) {
+          await loadSingleRoundQuestions(state.currentRound, true);
+        }
+
         state.singleIndex = 0;
         renderAll();
+
+        // 3단계: 나머지 회차는 백그라운드에서 순차 로드
+        prefetchRemainingRoundsInBackground();
       } catch (err) {
-        state.lastError = String(err && err.message ? err.message : err);
         header.textContent = "9급 고용노동직 모의고사 — 연결 오류";
-        list.innerHTML = '<div class="card">Apps Script 연결에 실패했습니다.<br><small>' + state.lastError + '</small></div>';
+        list.innerHTML = '<div class="card">Apps Script 연결에 실패했습니다.<br><small>' + String(err && err.message ? err.message : err) + '</small></div>';
       }
     }
 
@@ -432,7 +494,8 @@
       state.rounds.forEach(r => {
         const opt = document.createElement("option");
         opt.value = r.round;
-        opt.textContent = r.round + " (" + r.count + "문항)";
+        const suffix = state.loadedRounds[r.round] ? " (" + r.count + "문항)" : " (대기중)";
+        opt.textContent = r.round + suffix;
         if (r.round === state.currentRound) opt.selected = true;
         sel.appendChild(opt);
       });
@@ -454,6 +517,13 @@
       const graded = Boolean(rec.graded || state.tab === "review");
 
       header.textContent = (roundMeta ? roundMeta.title : "9급 고용노동직 모의고사") + (rKey ? " — " + rKey : "");
+
+      if (!state.loadedRounds[rKey] && rKey) {
+        singleNav.style.display = "none";
+        scoreBox.style.display = "none";
+        list.innerHTML = '<div class="card">' + rKey + ' 문항을 불러오는 중입니다...</div>';
+        return;
+      }
 
       if (qs.length > 0 && (rec.graded || state.tab === "review")) {
         let ok = 0;
@@ -511,41 +581,61 @@
 
         const stem = document.createElement("div");
         stem.className = "q-stem";
-        stem.textContent = q.stem || "";
+        stem.innerHTML = sanitizeRichText(q.stem || "");
         card.appendChild(stem);
 
         if (q.passage) {
           const passage = document.createElement("div");
           passage.className = "q-passage";
-          passage.textContent = q.passage;
+          passage.innerHTML = sanitizeRichText(q.passage);
           card.appendChild(passage);
         }
 
         (q.options || []).forEach((optText, idx) => {
+          const markVal = qMarks[String(idx)] || "";
           const opt = document.createElement("div");
           opt.className = "opt";
           if (picked === idx) opt.classList.add("selected");
+          if (markVal === "unsure") opt.classList.add("mark-unsure");
+          if (markVal === "ruled") opt.classList.add("mark-ruled");
           if (graded) {
             if (idx === Number(q.answer)) opt.classList.add("correct");
             else if (picked === idx) opt.classList.add("wrong");
           }
 
           const label = document.createElement("span");
-          const markTag = qMarks[String(idx)] ? " [" + qMarks[String(idx)] + "]" : "";
-          label.textContent = optText + markTag;
+          label.className = "opt-label";
+          label.innerHTML = sanitizeRichText(optText);
           opt.appendChild(label);
 
-          const markBtn = document.createElement("button");
-          markBtn.type = "button";
-          markBtn.className = "mark-btn";
-          markBtn.textContent = qMarks[String(idx)] === "ruled" ? "취소선해제" : "소거";
-          markBtn.addEventListener("click", ev => {
+          const markGroup = document.createElement("div");
+          markGroup.className = "mark-group";
+
+          const unsureBtn = document.createElement("button");
+          unsureBtn.type = "button";
+          unsureBtn.className = "mark-btn" + (markVal === "unsure" ? " active-unsure" : "");
+          unsureBtn.textContent = "모호(황)";
+          unsureBtn.addEventListener("click", ev => {
             ev.stopPropagation();
             if (!rec.optMarks[qIdStr]) rec.optMarks[qIdStr] = {};
-            rec.optMarks[qIdStr][String(idx)] = qMarks[String(idx)] === "ruled" ? "" : "ruled";
+            rec.optMarks[qIdStr][String(idx)] = markVal === "unsure" ? "" : "unsure";
             renderAll();
           });
-          opt.appendChild(markBtn);
+
+          const ruledBtn = document.createElement("button");
+          ruledBtn.type = "button";
+          ruledBtn.className = "mark-btn" + (markVal === "ruled" ? " active-ruled" : "");
+          ruledBtn.textContent = "소거(적)";
+          ruledBtn.addEventListener("click", ev => {
+            ev.stopPropagation();
+            if (!rec.optMarks[qIdStr]) rec.optMarks[qIdStr] = {};
+            rec.optMarks[qIdStr][String(idx)] = markVal === "ruled" ? "" : "ruled";
+            renderAll();
+          });
+
+          markGroup.appendChild(unsureBtn);
+          markGroup.appendChild(ruledBtn);
+          opt.appendChild(markGroup);
 
           opt.addEventListener("click", () => {
             rec.ans[qIdStr] = idx;
@@ -559,7 +649,7 @@
           const exp = document.createElement("div");
           exp.className = "explain";
           exp.innerHTML = "<strong>정답:</strong> " + (Number(q.answer) + 1) + "번<br>" +
-            q.explanations.map(line => "· " + line).join("<br>");
+            q.explanations.map(line => "· " + sanitizeRichText(line)).join("<br>");
           card.appendChild(exp);
         }
 
@@ -591,10 +681,11 @@
       });
     });
 
-    document.getElementById("RoundSelect").addEventListener("change", e => {
+    document.getElementById("RoundSelect").addEventListener("change", async e => {
       state.currentRound = e.target.value;
       state.singleIndex = 0;
       renderAll();
+      await loadSingleRoundQuestions(state.currentRound, false);
     });
 
     document.getElementById("ModeToggle").addEventListener("click", e => {
@@ -631,13 +722,8 @@
       if (!confirm("현재 회차의 풀이 기록을 초기화할까요?")) return;
       const rk = normRound(state.currentRound);
       state.recordsByRound[rk] = {
-        round: rk,
-        updatedAt: "",
-        graded: false,
-        ans: {},
-        optMarks: {},
-        singleGraded: {},
-        qa: {}
+        round: rk, updatedAt: "", graded: false,
+        ans: {}, optMarks: {}, singleGraded: {}, qa: {}
       };
       renderAll();
     });
