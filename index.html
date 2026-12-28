@@ -951,7 +951,19 @@
         container.innerHTML = '<div class="card">해당 조건에 맞는 복습 항목이 없습니다.</div>';
       }
     }
-
+function normalizeRecord(rec) {
+  const r = (rec && typeof rec === "object") ? rec : {};
+  const mergedAns = Object.assign({}, r.answers || {}, r.ans || {});
+  return {
+    ans: mergedAns,
+    answers: mergedAns,
+    optMarks: Object.assign({}, r.optMarks || {}),
+    singleGraded: Object.assign({}, r.singleGraded || {}),
+    notes: Object.assign({}, r.notes || {}),
+    qa: Object.assign({}, r.qa || {}),
+    graded: Boolean(r.graded)
+  };
+}
     function render() {
       if (activeTab === "solve") {
         document.getElementById("solveView").style.display = "block";
