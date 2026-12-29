@@ -194,7 +194,7 @@
     </div>
 
     <div class="toolbar">
-      <select id=""></select>
+      <select id="RoundSelect"></select>
       <button id="ModeToggle" class="chip" type="button">모드: 전체목록</button>
       <button id="WrongOnlyBtn" class="chip" type="button">오답만 보기</button>
       <button id="OpenNewRoundBtn" class="btn" type="button">+ 회차등록</button>
@@ -230,7 +230,7 @@
   </main>
 
   <script>
-    const API_URL = "https://script.google.com/macros/s/AKfycbxWIK4yirfggD0kXuFWewbyr3G6rBOxXFL3EFuETg-5xKVRenlHNT8gu7_8Plf2_7PlGA/exec";
+    const API_URL = "https://script.google.com/macros/s/AKfycbxAmuZjO1Lkp-p6NcMM4hS68J0UVZvWPTmsPnPcv1iTTOfTGSpSxeXmol3fyjH5D3b7DQ/exec";
     const LOCAL_BACKUP_PREFIX = "mol_9g_record_v1_";
 
     const state = {
@@ -284,7 +284,7 @@
           done = true;
           cleanup();
           reject(new Error("응답 시간 초과"));
-        }, timeoutMs || 35000);
+        }, timeoutMs || 25000);
 
         function cleanup() {
           clearTimeout(timer);
@@ -356,6 +356,45 @@
       return state.recordsByRound[rk];
     }
 
+    function mergeListPayload(data) {
+      const list = Array.isArray(data.rounds) ? data.rounds : [];
+      const metaMap = {};
+
+      list.forEach(entry => {
+        if (!entry) return;
+        const rk = normRound(entry.round || entry.title);
+        if (!rk) return;
+        const qs = Array.isArray(entry.questions) ? entry.questions : [];
+        if (qs.length > 0) {
+          state.questionsByRound[rk] = qs;
+          state.loadedRounds[rk] = true;
+        }
+        metaMap[rk] = {
+          round: rk,
+          title: entry.title || ("9급 고용노동직 모의고사 (" + rk + ")"),
+          count: qs.length || Number(entry.count || 0)
+        };
+      });
+
+      if (data.records && typeof data.records === "object") {
+        Object.keys(data.records).forEach(k => {
+          const rk = normRound(k);
+          const serverRec = normalizeSingleRecord(rk, data.records[k]);
+          const localRec = loadLocalBackup(rk);
+          const prevRec = state.recordsByRound[rk];
+          const candidates = [prevRec, localRec, serverRec].filter(Boolean);
+          candidates.sort((a, b) => (Date.parse(b.updatedAt || 0) || 0) - (Date.parse(a.updatedAt || 0) || 0));
+          const picked = candidates[0];
+          state.recordsByRound[rk] = picked;
+          saveLocalBackup(rk, picked);
+        });
+      }
+
+      state.rounds = Object.keys(metaMap)
+        .sort((a, b) => b.localeCompare(a, "ko", { numeric: true }))
+        .map(k => metaMap[k]);
+    }
+
     async function loadSingleRoundQuestions(roundKey, silent) {
       const rk = normRound(roundKey);
       if (!rk) return;
@@ -363,12 +402,10 @@
         return;
       }
 
-      const data = await jsonpRequest({ action: "questions", round: rk, refresh: "1" }, 35000);
+      const data = await jsonpRequest({ action: "questions", round: rk }, 25000);
       if (data && data.ok !== false && Array.isArray(data.questions)) {
-        const match =
-          data.questions.find(item => normRound(item.round || item.title) === rk) ||
-          data.questions[0];
-        if (match && Array.isArray(match.questions) && match.questions.length > 0) {
+        const match = data.questions.find(item => normRound(item.round || item.title) === rk) || data.questions[0];
+        if (match && Array.isArray(match.questions)) {
           state.questionsByRound[rk] = match.questions;
           state.loadedRounds[rk] = true;
           const meta = state.rounds.find(r => r.round === rk);
@@ -383,16 +420,16 @@
       const list = document.getElementById("ListArea");
       const note = document.getElementById("LoadNote");
       header.textContent = "9급 고용노동직 모의고사 — 불러오는 중...";
-      list.innerHTML = '<div class="card">회차 및 풀이 기록을 불러오는 중입니다...</div>';
+      list.innerHTML = '<div class="card">회차 목록 및 풀이 기록을 불러오는 중입니다...</div>';
       if (note) note.textContent = "";
 
       try {
-        const data = await jsonpRequest({ action: "list", refresh: "1" }, 35000);
+        const data = await jsonpRequest({ action: "list" }, 25000);
         if (!data || data.ok === false) {
           throw new Error((data && data.error) || "응답 오류");
         }
 
-        mergeRoundsPayload(data);
+        mergeListPayload(data);
 
         if (!state.currentRound || !state.rounds.some(r => r.round === state.currentRound)) {
           state.currentRound = state.rounds.length ? state.rounds[0].round : "";
@@ -407,10 +444,9 @@
         if (note) note.textContent = "전체 " + state.rounds.length + "회차 동기화 완료";
       } catch (err) {
         header.textContent = "9급 고용노동직 모의고사 — 연결 오류";
-        list.innerHTML = '<div class="card">Apps Script 연결에 실패했습니다.<br><small>' + String(err && err.message ? err.message : err) + '</small></div>';
+        list.innerHTML = '<div class="card">불러오기 실패: ' + String(err && err.message ? err.message : err) + '</div>';
       }
     }
-
 
     async function saveToServer(roundKey, options) {
       const opts = options || {};
@@ -422,9 +458,8 @@
 
       const note = document.getElementById("LoadNote");
       const payload = {
-        action: "saveRoundRecord",
-        round: rk,
-        payload: {
+        action: "saveRecord",
+        record: {
           round: rk,
           updatedAt: rec.updatedAt,
           graded: Boolean(rec.graded),
@@ -470,12 +505,9 @@
     function cycleSlideMark(rec, qIdStr, idxStr, direction) {
       if (!rec.optMarks[qIdStr]) rec.optMarks[qIdStr] = {};
       const cur = rec.optMarks[qIdStr][idxStr] || "";
-      let next = "";
-      if (direction === "left") {
-        next = cur === "ruled" ? "" : "ruled";
-      } else {
-        next = cur === "unsure" ? "" : "unsure";
-      }
+      const next = direction === "left"
+        ? (cur === "ruled" ? "" : "ruled")
+        : (cur === "unsure" ? "" : "unsure");
       rec.optMarks[qIdStr][idxStr] = next;
       renderAll();
       scheduleSave(state.currentRound);
@@ -544,7 +576,7 @@
     }
 
     function renderAll() {
-      render();
+      renderRoundSelect();
       const header = document.getElementById("HeaderTitle");
       const scoreBox = document.getElementById("ScoreBox");
       const singleNav = document.getElementById("SingleNav");
@@ -736,13 +768,12 @@
       });
     });
 
-        document.getElementById("RoundSelect").addEventListener("change", async e => {
+    document.getElementById("RoundSelect").addEventListener("change", async e => {
       state.currentRound = e.target.value;
       state.singleIndex = 0;
       renderAll();
       await loadSingleRoundQuestions(state.currentRound, false);
     });
-
 
     document.getElementById("ModeToggle").addEventListener("click", e => {
       state.viewMode = state.viewMode === "all" ? "single" : "all";
