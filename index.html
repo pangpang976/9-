@@ -153,6 +153,22 @@
       padding: 3px 9px;
       border-radius: 999px;
     }
+    .vocab-status-pill {
+      font-size: 12px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #eef2f8;
+      color: var(--muted);
+    }
+    .vocab-status-pill.known {
+      background: var(--ok-bg);
+      color: var(--ok);
+    }
+    .vocab-status-pill.unknown {
+      background: var(--bad-bg);
+      color: var(--bad);
+    }
     .vocab-meaning {
       display: none;
       margin-top: 12px;
@@ -180,6 +196,16 @@
       display: flex;
       gap: 8px;
       margin-top: 12px;
+    }
+    .vocab-actions button.is-selected-known {
+      background: var(--ok);
+      color: #fff;
+      border-color: var(--ok);
+    }
+    .vocab-actions button.is-selected-unknown {
+      background: var(--bad);
+      color: #fff;
+      border-color: var(--bad);
     }
     .badge {
       display: inline-block;
@@ -587,9 +613,10 @@
       const q = state.vocabQuery.trim().toLowerCase();
       const filtered = state.vocab.filter((item, idx) => {
         const key = getVocabKey(item, idx);
-        const st = state.vocabState[key] || "unknown";
+        const st = state.vocabState[key]; // "known" | "unknown" | undefined
+        if (state.vocabFilter === "all" && (st === "known" || st === "unknown")) return false;
         if (state.vocabFilter === "known" && st !== "known") return false;
-        if (state.vocabFilter === "unknown" && st === "known") return false;
+        if (state.vocabFilter === "unknown" && st !== "unknown") return false;
         if (!q) return true;
         const word = String(item.word || item.term || "").toLowerCase();
         const meaning = String(item.meaning || item.definition || "").toLowerCase();
@@ -613,19 +640,33 @@
           </div>
         </div>` : "";
 
+      const emptyMsg = state.vocabFilter === "all"
+        ? "미분류 단어가 없습니다. '알아요' 또는 '몰라요' 탭에서 확인해 보세요."
+        : "조건에 맞는 단어가 없습니다.";
+
       const cardsHtml = pageItems.length ? pageItems.map((item, i) => {
         const idx = startIdx + i;
         const key = getVocabKey(item, idx);
+        const st = state.vocabState[key];
         const isOpen = Boolean(state.vocabRevealed[key]);
         const word = item.word || item.term || "";
         const pos = item.pos || item.partOfSpeech || "";
         const meaning = item.meaning || item.definition || "";
         const example = item.example || "";
+        const pillHtml = st === "known"
+          ? '<span class="vocab-status-pill known">알아요</span>'
+          : st === "unknown"
+            ? '<span class="vocab-status-pill unknown">몰라요</span>'
+            : "";
+
         return `
           <div class="card vocab-card ${isOpen ? "is-open" : ""}" data-vkey="${escapeAttr(key)}">
             <div class="vocab-top">
               <div class="vocab-word">${word}</div>
-              ${pos ? `<span class="vocab-pos">${pos}</span>` : ""}
+              <div style="display:flex;gap:6px;align-items:center;">
+                ${pos ? `<span class="vocab-pos">${pos}</span>` : ""}
+                ${pillHtml}
+              </div>
             </div>
             <div class="vocab-hint">${isOpen ? "눌러서 뜻 숨기기" : "눌러서 뜻 보기"}</div>
             <div class="vocab-meaning">
@@ -633,11 +674,11 @@
               ${example ? `<div class="vocab-example">${example}</div>` : ""}
             </div>
             <div class="vocab-actions">
-              <button type="button" class="v-known" data-vkey="${escapeAttr(key)}">알아요</button>
-              <button type="button" class="v-unknown" data-vkey="${escapeAttr(key)}">몰라요</button>
+              <button type="button" class="v-known ${st === "known" ? "is-selected-known" : ""}" data-vkey="${escapeAttr(key)}">알아요</button>
+              <button type="button" class="v-unknown ${st === "unknown" ? "is-selected-unknown" : ""}" data-vkey="${escapeAttr(key)}">몰라요</button>
             </div>
           </div>`;
-      }).join("") : '<div class="card">조건에 맞는 단어가 없습니다.</div>';
+      }).join("") : `<div class="card">${emptyMsg}</div>`;
 
       el.innerHTML = `${filterBtns}${pagerHtml}${cardsHtml}${pagerHtml}`;
       bindVocabToolbar();
