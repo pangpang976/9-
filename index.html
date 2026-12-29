@@ -290,7 +290,8 @@
       vocabFilter: "ALL",
       vocabQuery: "",
       vocabPage: 0,
-      vocabLoaded: false
+      vocabLoaded: false,
+      vocabError: ""
     };
 
     function normRound(val) {
@@ -406,9 +407,16 @@
     }
 
     function normalizeVocabStatus(val) {
+      if (val && typeof val === "object") val = val.status ?? val.state ?? val.value;
       if (val === "known" || val === true) return "known";
       if (val === "unknown" || val === false) return "unknown";
       return "none";
+    }
+
+    function extractVocabKey(item) {
+      if (typeof item === "string") return item.trim();
+      if (!item || typeof item !== "object") return "";
+      return String(item.word || item.term || item.en || "").trim();
     }
 
     function ensureRecord(roundKey) {
@@ -482,36 +490,65 @@
       if (!silent) renderAll();
     }
 
-    async function loadVocabFromServer() {
-      const list = document.getElementById("ListArea");
-      if (list) list.innerHTML = '<div class="card">단어장 불러오는 중...</div>';
+    async function loadVocabFromServer(force) {
+      if (state.vocabLoaded && !force) return;
+      state.vocabError = "";
+      renderAll();
       try {
-        const data = await jsonpRequest({ action: "vocab", refresh: "1" }, 35000);
+        const data = await jsonpRequest({ action: "vocab", refresh: force ? "1" : "0" }, 35000);
         if (data && data.ok !== false) {
           const raw = data.vocab;
           const arr = Array.isArray(raw)
             ? raw
             : (raw && (Array.isArray(raw.words) ? raw.words : Array.isArray(raw.items) ? raw.items : Array.isArray(raw.vocab) ? raw.vocab : []));
           state.vocab = arr;
-          const serverState = data.vocabState && typeof data.vocabState === "object" ? data.vocabState : {};
-          const mergedState = Object.assign({}, serverState, loadLocalVocabState());
-          Object.keys(mergedState).forEach(k => {
-            mergedState[k] = normalizeVocabStatus(mergedState[k]);
+
+          const rawServerState = data.vocabState && typeof data.vocabState === "object" ? data.vocabState : {};
+          const serverMap = rawServerState.words && typeof rawServerState.words === "object"
+            ? rawServerState.words
+            : rawServerState;
+          const localMap = loadLocalVocabState();
+          const merged = {};
+          Object.keys(serverMap).forEach(k => {
+            if (k === "updatedAt") return;
+            merged[k] = normalizeVocabStatus(serverMap[k]);
           });
-          state.vocabState = mergedState;
+          Object.keys(localMap).forEach(k => {
+            if (k === "updatedAt") return;
+            const localSt = normalizeVocabStatus(localMap[k]);
+            if (localSt !== "none") merged[k] = localSt;
+          });
+          state.vocabState = merged;
+          saveLocalVocabState(merged);
           state.vocabPage = 0;
           state.vocabLoaded = true;
         } else {
           state.vocabLoaded = true;
-          if (list) list.innerHTML = '<div class="card">단어장 응답 오류: ' + ((data && data.error) || "알 수 없음") + '</div>';
-          return;
+          state.vocabError = (data && data.error) || "단어장 응답 오류";
         }
       } catch (err) {
         state.vocabLoaded = true;
-        if (list) list.innerHTML = '<div class="card">단어장 불러오기 실패: ' + (err.message || err) + '</div>';
-        return;
+        state.vocabError = err && err.message ? err.message : String(err);
       }
       renderAll();
+    }
+
+    async function saveVocabStateToServer() {
+      const note = document.getElementById("LoadNote");
+      try {
+        await fetch(API_URL, {
+          method: "POST",
+          mode: "no-cors",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({
+            action: "saveVocabState",
+            vocab: Object.assign({}, state.vocabState, { updatedAt: new Date().toISOString() })
+          })
+        });
+        if (note) note.textContent = "단어 분류 저장 요청 완료";
+      } catch (_) {
+        if (note) note.textContent = "단어 분류 로컬 저장됨";
+      }
     }
 
     async function fetchFromServer() {
@@ -706,12 +743,28 @@
         renderAll();
       });
       filterBar.appendChild(search);
+
+      const refreshBtn = document.createElement("button");
+      refreshBtn.type = "button";
+      refreshBtn.className = "btn";
+      refreshBtn.textContent = "단어 새로고침";
+      refreshBtn.addEventListener("click", () => loadVocabFromServer(true));
+      filterBar.appendChild(refreshBtn);
+
       list.appendChild(filterBar);
+
+      if (state.vocabError) {
+        const errCard = document.createElement("div");
+        errCard.className = "card";
+        errCard.textContent = "단어장 불러오기 실패: " + state.vocabError;
+        list.appendChild(errCard);
+        return;
+      }
 
       const q = state.vocabQuery;
       const filteredVocab = state.vocab.filter(item => {
-        const word = typeof item === "string" ? item : (item.word || item.term || item.en || "");
-        const meaning = typeof item === "object" ? (item.meaning || item.ko || item.def || "") : "";
+        const word = extractVocabKey(item);
+        const meaning = typeof item === "object" && item ? (item.meaning || item.ko || item.def || "") : "";
         const st = normalizeVocabStatus(state.vocabState[word]);
         if (state.vocabFilter !== "ALL" && st !== state.vocabFilter) return false;
         if (q && !String(word).toLowerCase().includes(q) && !String(meaning).toLowerCase().includes(q)) return false;
@@ -733,7 +786,7 @@
 
       const info = document.createElement("span");
       info.className = "load-note";
-      info.textContent = filteredVocab.length + "단어 · " + (state.vocabPage + 1) + " / " + totalPages + "쪽";
+      info.textContent = "전체 " + state.vocab.length + "단어 · 필터 " + filteredVocab.length + "단어 · " + (state.vocabPage + 1) + " / " + totalPages + "쪽";
 
       const nextBtn = document.createElement("button");
       nextBtn.type = "button";
@@ -750,7 +803,7 @@
       if (!filteredVocab.length) {
         const empty = document.createElement("div");
         empty.className = "card";
-        empty.textContent = "선택한 조건에 해당하는 단어가 없습니다.";
+        empty.textContent = state.vocab.length ? "선택한 조건에 해당하는 단어가 없습니다." : "단어장 데이터가 비어 있습니다.";
         list.appendChild(empty);
         return;
       }
@@ -759,9 +812,9 @@
       const pageItems = filteredVocab.slice(start, start + VOCAB_PAGE_SIZE);
 
       pageItems.forEach(item => {
-        const word = typeof item === "string" ? item : (item.word || item.term || item.en || "");
-        const meaning = typeof item === "object" ? (item.meaning || item.ko || item.def || "") : "";
-        const meta = typeof item === "object" ? (item.source || item.round || item.example || "") : "";
+        const word = extractVocabKey(item);
+        const meaning = typeof item === "object" && item ? (item.meaning || item.ko || item.def || "") : "";
+        const meta = typeof item === "object" && item ? (item.source || item.round || item.example || "") : "";
         const curStatus = normalizeVocabStatus(state.vocabState[word]);
 
         const card = document.createElement("div");
@@ -784,6 +837,7 @@
             state.vocabState[word] = stKey;
             saveLocalVocabState(state.vocabState);
             renderAll();
+            saveVocabStateToServer();
           });
           right.appendChild(b);
         });
@@ -1005,7 +1059,7 @@
       setActiveTab("vocab");
       state.vocabPage = 0;
       renderAll();
-      loadVocabFromServer();
+      loadVocabFromServer(false);
     });
 
     document.querySelectorAll("#SubjectBar .chip").forEach(btn => {
