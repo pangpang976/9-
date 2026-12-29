@@ -9,16 +9,16 @@
       --bg: #f4f6fb;
       --card: #ffffff;
       --primary: #1d3b8b;
-      --primary-soft: #e8eefc;
-      --text: #182032;
-      --muted: #5e6a82;
-      --border: #d8e0ef;
-      --ok: #157347;
-      --ok-bg: #e9f7ef;
-      --bad: #b42318;
-      --bad-bg: #fef3f2;
-      --unsure-bg: #fff8db;
-      --unsure-border: #d4a106;
+      --primary-soft: #c7d7ff;
+      --text: #111827;
+      --muted: #4b5563;
+      --border: #cbd5e1;
+      --ok: #0f5132;
+      --ok-bg: #b7ebd0;
+      --bad: #842029;
+      --bad-bg: #f8c6cb;
+      --unsure-bg: #ffe58f;
+      --unsure-border: #ad6800;
     }
     * { box-sizing: border-box; }
     body {
@@ -41,7 +41,7 @@
     }
     .tabs {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: 1fr 1fr 1fr;
       gap: 10px;
       margin-bottom: 12px;
     }
@@ -102,7 +102,7 @@
     .score-box {
       display: none;
       background: var(--primary-soft);
-      border-color: #b7c8f0;
+      border-color: #7c9cf5;
     }
     .q-head {
       display: flex;
@@ -142,19 +142,22 @@
       touch-action: pan-y;
       transition: transform 0.14s ease, background-color 0.14s ease, border-color 0.14s ease;
     }
-    .opt.selected { border-color: var(--primary); background: var(--primary-soft); }
+    .opt.selected { border: 2px solid var(--primary); background: var(--primary-soft); font-weight: 600; }
     .opt.mark-unsure {
-      border-color: var(--unsure-border);
+      border: 2px solid var(--unsure-border);
       background: var(--unsure-bg);
+      color: #613400;
+      font-weight: 600;
     }
     .opt.mark-ruled {
-      border-color: var(--bad);
+      border: 2px solid var(--bad);
       background: var(--bad-bg);
       color: var(--bad);
     }
     .opt.mark-ruled .opt-label { text-decoration: line-through; }
-    .opt.correct { border-color: var(--ok); background: var(--ok-bg); }
-    .opt.wrong { border-color: var(--bad); background: var(--bad-bg); }
+    .opt.correct { border: 2px solid var(--ok); background: var(--ok-bg); color: var(--ok); font-weight: 700; }
+    .opt.wrong { border: 2px solid var(--bad); background: var(--bad-bg); color: var(--bad); font-weight: 700; }
+    .opt.locked { cursor: default; }
     .explain {
       margin-top: 10px;
       padding: 12px;
@@ -164,6 +167,20 @@
       font-size: 14px;
       line-height: 1.55;
     }
+    .vocab-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      margin-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    .vocab-word { font-weight: 700; font-size: 16px; color: var(--primary); }
+    .vocab-meaning { font-size: 14px; color: var(--text); margin-top: 3px; }
+    .vocab-meta { font-size: 12px; color: var(--muted); margin-top: 2px; }
     .footer-actions, .single-nav, .panel-actions {
       display: flex;
       flex-wrap: wrap;
@@ -174,6 +191,21 @@
     .panel-actions { justify-content: flex-end; margin-top: 8px; }
     .single-nav { display: none; justify-content: space-between; margin-top: 0; margin-bottom: 12px; }
     .load-note { font-size: 12px; color: var(--muted); }
+    @media (min-width: 768px) {
+      header { font-size: 21px; padding: 16px 22px; }
+      .container { max-width: 1080px; }
+      .tab-btn { font-size: 17px; padding: 14px; }
+      .chip, .btn, select { font-size: 16px; padding: 10px 14px; }
+      .q-head { font-size: 15px; }
+      .q-stem { font-size: 19px; line-height: 1.6; }
+      .q-passage { font-size: 17px; line-height: 1.7; padding: 14px 16px; }
+      .opt { font-size: 17px; padding: 14px 16px; }
+      .explain { font-size: 16px; line-height: 1.65; }
+      .score-box { font-size: 17px; }
+      .vocab-word { font-size: 19px; }
+      .vocab-meaning { font-size: 16px; }
+      .vocab-meta { font-size: 14px; }
+    }
   </style>
 </head>
 <body>
@@ -183,6 +215,7 @@
     <div class="tabs">
       <button id="TabSolve" class="tab-btn active" type="button">문제풀기</button>
       <button id="TabReview" class="tab-btn" type="button">복습</button>
+      <button id="TabVocab" class="tab-btn" type="button">단어장</button>
     </div>
 
     <div id="SubjectBar" class="toolbar">
@@ -230,7 +263,7 @@
   </main>
 
   <script>
-    const API_URL = "https://script.google.com/macros/s/AKfycbxAmuZjO1Lkp-p6NcMM4hS68J0UVZvWPTmsPnPcv1iTTOfTGSpSxeXmol3fyjH5D3b7DQ/exec";
+    const API_URL = "https://script.google.com/macros/s/AKfycbyZtTmIUtTCJAD8mXp2ZLmvm-He7IGmsLv_ob2wsipzLZF6j_1M2prqRQHy2KUrKzg7IA/exec";
     const LOCAL_BACKUP_PREFIX = "mol_9g_record_v1_";
 
     const state = {
@@ -244,7 +277,10 @@
       questionsByRound: {},
       recordsByRound: {},
       loadedRounds: {},
-      saveTimers: {}
+      saveTimers: {},
+      vocab: [],
+      vocabState: {},
+      vocabLoaded: false
     };
 
     function normRound(val) {
@@ -413,6 +449,22 @@
         }
       }
       if (!silent) renderAll();
+    }
+
+    async function loadVocabFromServer() {
+      if (state.vocabLoaded) return;
+      try {
+        const data = await jsonpRequest({ action: "vocab" }, 20000);
+        if (data && data.ok !== false) {
+          state.vocab = Array.isArray(data.vocab) ? data.vocab : [];
+          state.vocabState = data.vocabState && typeof data.vocabState === "object" ? data.vocabState : {};
+          state.vocabLoaded = true;
+        }
+      } catch (err) {
+        const note = document.getElementById("LoadNote");
+        if (note) note.textContent = "단어장 불러오기 실패: " + (err.message || err);
+      }
+      renderAll();
     }
 
     async function fetchFromServer() {
@@ -584,13 +636,42 @@
 
       const rKey = normRound(state.currentRound);
       const roundMeta = state.rounds.find(r => r.round === rKey);
+      header.textContent = (roundMeta ? roundMeta.title : "9급 고용노동직 모의고사") + (rKey ? " — " + rKey : "");
+
+      if (state.tab === "vocab") {
+        scoreBox.style.display = "none";
+        singleNav.style.display = "none";
+        list.innerHTML = "";
+        if (!state.vocabLoaded) {
+          list.innerHTML = '<div class="card">영어 단어장을 불러오는 중입니다...</div>';
+          return;
+        }
+        if (!state.vocab.length) {
+          list.innerHTML = '<div class="card">표시할 기출 단어가 없습니다.</div>';
+          return;
+        }
+        state.vocab.forEach(item => {
+          const word = typeof item === "string" ? item : (item.word || item.term || item.en || "");
+          const meaning = typeof item === "object" ? (item.meaning || item.ko || item.def || "") : "";
+          const meta = typeof item === "object" ? (item.source || item.round || item.example || "") : "";
+          const card = document.createElement("div");
+          card.className = "vocab-card";
+          card.innerHTML =
+            '<div>' +
+              '<div class="vocab-word">' + sanitizeRichText(word) + '</div>' +
+              (meaning ? '<div class="vocab-meaning">' + sanitizeRichText(meaning) + '</div>' : '') +
+              (meta ? '<div class="vocab-meta">' + sanitizeRichText(meta) + '</div>' : '') +
+            '</div>';
+          list.appendChild(card);
+        });
+        return;
+      }
+
       const qs = Array.isArray(state.questionsByRound[rKey]) ? state.questionsByRound[rKey] : [];
       const rec = ensureRecord(rKey);
       const ansMap = rec.ans || {};
       const optMarks = rec.optMarks || {};
       const graded = Boolean(rec.graded || state.tab === "review");
-
-      header.textContent = (roundMeta ? roundMeta.title : "9급 고용노동직 모의고사") + (rKey ? " — " + rKey : "");
 
       if (qs.length > 0 && (rec.graded || state.tab === "review")) {
         let ok = 0;
@@ -667,6 +748,7 @@
           if (markVal === "unsure") opt.classList.add("mark-unsure");
           if (markVal === "ruled") opt.classList.add("mark-ruled");
           if (graded) {
+            opt.classList.add("locked");
             if (idx === Number(q.answer)) opt.classList.add("correct");
             else if (picked === idx) opt.classList.add("wrong");
           }
@@ -676,15 +758,16 @@
           label.innerHTML = sanitizeRichText(optText);
           opt.appendChild(label);
 
-          bindOptionSwipe(opt, rec, qIdStr, idxStr);
-
-          opt.addEventListener("click", () => {
-            if (opt.dataset.swiped === "1") return;
-            rec.ans[qIdStr] = idx;
-            rec.updatedAt = new Date().toISOString();
-            saveLocalBackup(rKey, rec);
-            renderAll();
-          });
+          if (!graded) {
+            bindOptionSwipe(opt, rec, qIdStr, idxStr);
+            opt.addEventListener("click", () => {
+              if (opt.dataset.swiped === "1") return;
+              rec.ans[qIdStr] = idx;
+              rec.updatedAt = new Date().toISOString();
+              saveLocalBackup(rKey, rec);
+              renderAll();
+            });
+          }
 
           card.appendChild(opt);
         });
@@ -744,18 +827,27 @@
       }
     }
 
+    function setActiveTab(tabName) {
+      state.tab = tabName;
+      document.getElementById("TabSolve").classList.toggle("active", tabName === "solve");
+      document.getElementById("TabReview").classList.toggle("active", tabName === "review");
+      document.getElementById("TabVocab").classList.toggle("active", tabName === "vocab");
+    }
+
     document.getElementById("TabSolve").addEventListener("click", () => {
-      state.tab = "solve";
-      document.getElementById("TabSolve").classList.add("active");
-      document.getElementById("TabReview").classList.remove("active");
+      setActiveTab("solve");
       renderAll();
     });
 
     document.getElementById("TabReview").addEventListener("click", () => {
-      state.tab = "review";
-      document.getElementById("TabReview").classList.add("active");
-      document.getElementById("TabSolve").classList.remove("active");
+      setActiveTab("review");
       renderAll();
+    });
+
+    document.getElementById("TabVocab").addEventListener("click", () => {
+      setActiveTab("vocab");
+      renderAll();
+      loadVocabFromServer();
     });
 
     document.querySelectorAll("#SubjectBar .chip").forEach(btn => {
