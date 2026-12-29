@@ -255,11 +255,15 @@
     };
 
     function escapeAttr(str) {
+      const amp = "&" + "amp;";
+      const quot = "&" + "quot;";
+      const lt = "&" + "lt;";
+      const gt = "&" + "gt;";
       return String(str || "")
-        .replace(/&/g, "&")
-        .replace(/"/g, """)
-        .replace(/</g, "<")
-        .replace(/>/g, ">");
+        .replace(/&/g, amp)
+        .replace(/"/g, quot)
+        .replace(/</g, lt)
+        .replace(/>/g, gt);
     }
 
     function jsonpRequest(params, timeoutMs) {
@@ -452,7 +456,7 @@
       }
       if (!state.rounds.length) {
         const msg = state.lastError
-          ? `불러오기 실패: ${escapeAttr(state.lastError)}`
+          ? "불러오기 실패: " + escapeAttr(state.lastError)
           : "불러온 회차가 없습니다. 상단의 <b>불러오기</b>를 눌러 주세요.";
         el.innerHTML = `<div class="card">${msg}</div>`;
         return;
