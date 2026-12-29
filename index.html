@@ -82,12 +82,22 @@
       border-color: var(--primary);
       font-weight: 600;
     }
-    .status-box, .score-box, .card {
+    .score-box, .card, .panel {
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 10px;
       padding: 16px;
       margin-bottom: 12px;
+    }
+    .panel { display: none; }
+    .panel textarea {
+      width: 100%;
+      padding: 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      resize: vertical;
     }
     .score-box {
       display: none;
@@ -154,13 +164,14 @@
       font-size: 14px;
       line-height: 1.55;
     }
-    .footer-actions, .single-nav {
+    .footer-actions, .single-nav, .panel-actions {
       display: flex;
       flex-wrap: wrap;
       justify-content: center;
       gap: 8px;
       margin-top: 18px;
     }
+    .panel-actions { justify-content: flex-end; margin-top: 8px; }
     .single-nav { display: none; justify-content: space-between; margin-top: 0; margin-bottom: 12px; }
     .load-note { font-size: 12px; color: var(--muted); }
   </style>
@@ -180,16 +191,25 @@
       <button class="chip" data-sub="영어" type="button">영어</button>
       <button class="chip" data-sub="노동법개론" type="button">노동법개론</button>
       <button class="chip" data-sub="행정법총론" type="button">행정법총론</button>
-      <button class="chip" data-sub="한국사" type="button">한국사</button>
     </div>
 
     <div class="toolbar">
       <select id="RoundSelect"></select>
       <button id="ModeToggle" class="chip" type="button">모드: 전체목록</button>
       <button id="WrongOnlyBtn" class="chip" type="button">오답만 보기</button>
+      <button id="OpenNewRoundBtn" class="btn" type="button">+ 회차등록</button>
       <button id="ReloadBtn" class="btn" type="button">서버 불러오기</button>
       <button id="SaveTopBtn" class="btn" type="button">서버 저장</button>
       <span id="LoadNote" class="load-note"></span>
+    </div>
+
+    <div id="NewRoundPanel" class="panel">
+      <div style="font-weight:700; margin-bottom:6px;">새 회차 JSON 등록 (Google Drive 자동 저장)</div>
+      <textarea id="NewRoundJsonInput" rows="7" placeholder='{"round":"08회차","title":"...","questions":[...]}'></textarea>
+      <div class="panel-actions">
+        <button id="CloseNewRoundBtn" class="btn" type="button">닫기</button>
+        <button id="SubmitNewRoundBtn" class="btn primary" type="button">드라이브에 등록</button>
+      </div>
     </div>
 
     <div id="ScoreBox" class="score-box"></div>
@@ -210,7 +230,8 @@
   </main>
 
   <script>
-    const API_URL = "https://script.google.com/macros/s/AKfycbwMc6bO5pO8uWzHKM68C3kjFQmNnkKFPYwc3uHDQuegEFbOQarzofA5c5vxq8XgHGlO4w/exec";
+    const API_URL = "https://script.google.com/macros/s/AKfycbxWIK4yirfggD0kXuFWewbyr3G6rBOxXFL3EFuETg-5xKVRenlHNT8gu7_8Plf2_7PlGA/exec";
+    const LOCAL_BACKUP_PREFIX = "mol_9g_record_v1_";
 
     const state = {
       tab: "solve",
@@ -223,7 +244,7 @@
       questionsByRound: {},
       recordsByRound: {},
       loadedRounds: {},
-      bgLoading: false
+      saveTimers: {}
     };
 
     function normRound(val) {
@@ -293,30 +314,41 @@
       });
     }
 
-    function normalizeRecordsPayload(rawRecords) {
-      const out = {};
-      if (!rawRecords || typeof rawRecords !== "object") return out;
-      Object.keys(rawRecords).forEach(k => {
-        const rk = normRound(k);
-        const item = rawRecords[k] || {};
-        const nested = item.record && typeof item.record === "object" ? item.record : {};
-        out[rk] = {
-          round: rk,
-          updatedAt: item.updatedAt || nested.updatedAt || "",
-          graded: Boolean(item.graded || nested.graded),
-          ans: Object.assign({}, nested.ans || {}, item.ans || {}, item.answers || {}),
-          optMarks: Object.assign({}, nested.optMarks || {}, item.optMarks || {}),
-          singleGraded: Object.assign({}, nested.singleGraded || {}, item.singleGraded || {}),
-          qa: Object.assign({}, nested.qa || {}, item.qa || {})
-        };
-      });
-      return out;
+    function normalizeSingleRecord(rk, item) {
+      const src = item && typeof item === "object" ? item : {};
+      const nested = src.record && typeof src.record === "object" ? src.record : {};
+      return {
+        round: rk,
+        updatedAt: src.updatedAt || nested.updatedAt || "",
+        graded: Boolean(src.graded || nested.graded),
+        ans: Object.assign({}, nested.ans || {}, src.ans || {}, src.answers || {}),
+        optMarks: Object.assign({}, nested.optMarks || {}, src.optMarks || {}),
+        singleGraded: Object.assign({}, nested.singleGraded || {}, src.singleGraded || {}),
+        qa: Object.assign({}, nested.qa || {}, src.qa || {})
+      };
+    }
+
+    function loadLocalBackup(rk) {
+      try {
+        const raw = localStorage.getItem(LOCAL_BACKUP_PREFIX + rk);
+        if (!raw) return null;
+        return normalizeSingleRecord(rk, JSON.parse(raw));
+      } catch (_) {
+        return null;
+      }
+    }
+
+    function saveLocalBackup(rk, rec) {
+      try {
+        localStorage.setItem(LOCAL_BACKUP_PREFIX + rk, JSON.stringify(rec));
+      } catch (_) {}
     }
 
     function ensureRecord(roundKey) {
       const rk = normRound(roundKey);
       if (!state.recordsByRound[rk]) {
-        state.recordsByRound[rk] = {
+        const local = loadLocalBackup(rk);
+        state.recordsByRound[rk] = local || {
           round: rk, updatedAt: "", graded: false,
           ans: {}, optMarks: {}, singleGraded: {}, qa: {}
         };
@@ -324,108 +356,84 @@
       return state.recordsByRound[rk];
     }
 
-    function mergeRoundMetaAndQuestions(data) {
-      const fromRounds = Array.isArray(data.rounds) ? data.rounds : [];
-      const fromQuestions = Array.isArray(data.questions) ? data.questions : [];
+    function mergeRoundsPayload(data) {
+      const list = Array.isArray(data.rounds) ? data.rounds : [];
       const metaMap = {};
 
-      fromRounds.forEach(r => {
-        const rk = normRound(r && (r.round || r.title));
-        if (!rk) return;
-        metaMap[rk] = {
-          round: rk,
-          title: r.title || ("9급 고용노동직 모의고사 (" + rk + ")"),
-          count: Number(r.count || 0)
-        };
-      });
-
-      fromQuestions.forEach(entry => {
+      list.forEach(entry => {
         if (!entry) return;
         const rk = normRound(entry.round || entry.title);
         if (!rk) return;
+
         const qs = Array.isArray(entry.questions) ? entry.questions : [];
         if (qs.length > 0) {
           state.questionsByRound[rk] = qs;
           state.loadedRounds[rk] = true;
         }
+
+        const serverRec = entry.userRecord && typeof entry.userRecord === "object"
+          ? normalizeSingleRecord(rk, entry.userRecord)
+          : null;
+        const localRec = loadLocalBackup(rk);
+        const existingRec = state.recordsByRound[rk];
+
+        const candidates = [existingRec, localRec, serverRec].filter(Boolean);
+        candidates.sort((a, b) => (Date.parse(b.updatedAt || 0) || 0) - (Date.parse(a.updatedAt || 0) || 0));
+        if (candidates.length > 0) {
+          const picked = candidates[0];
+          state.recordsByRound[rk] = picked;
+          saveLocalBackup(rk, picked);
+        }
+
         metaMap[rk] = {
           round: rk,
-          title: entry.title || (metaMap[rk] && metaMap[rk].title) || ("9급 고용노동직 모의고사 (" + rk + ")"),
-          count: qs.length || (metaMap[rk] && metaMap[rk].count) || 0
+          title: entry.title || ("9급 고용노동직 모의고사 (" + rk + ")"),
+          count: qs.length || Number(entry.count || 0)
         };
       });
+
+      if (data.records && typeof data.records === "object") {
+        Object.keys(data.records).forEach(k => {
+          const rk = normRound(k);
+          const rec = normalizeSingleRecord(rk, data.records[k]);
+          const prev = state.recordsByRound[rk];
+          const prevTs = Date.parse((prev && prev.updatedAt) || 0) || 0;
+          const nextTs = Date.parse(rec.updatedAt || 0) || 0;
+          if (!prev || nextTs >= prevTs) {
+            state.recordsByRound[rk] = rec;
+            saveLocalBackup(rk, rec);
+          }
+        });
+      }
 
       state.rounds = Object.keys(metaMap)
         .sort((a, b) => b.localeCompare(a, "ko", { numeric: true }))
         .map(k => metaMap[k]);
     }
 
-    async function loadSingleRoundQuestions(roundKey, silent) {
-      const rk = normRound(roundKey);
-      if (!rk) return;
-      if (state.loadedRounds[rk] && Array.isArray(state.questionsByRound[rk])) return;
-
-      const data = await jsonpRequest({ action: "questions", round: rk }, 35000);
-      if (data && data.ok !== false && Array.isArray(data.questions)) {
-        const match = data.questions.find(item => normRound(item.round || item.title) === rk) || data.questions[0];
-        if (match && Array.isArray(match.questions)) {
-          state.questionsByRound[rk] = match.questions;
-          state.loadedRounds[rk] = true;
-          const meta = state.rounds.find(r => r.round === rk);
-          if (meta) meta.count = match.questions.length;
-        }
-      }
-      if (!silent) renderAll();
-    }
-
-    async function prefetchRemainingRoundsInBackground() {
-      if (state.bgLoading) return;
-      state.bgLoading = true;
-      const note = document.getElementById("LoadNote");
-      try {
-        const pending = state.rounds.map(r => r.round).filter(rk => !state.loadedRounds[rk]);
-        for (let i = 0; i < pending.length; i++) {
-          const rk = pending[i];
-          if (note) note.textContent = "나머지 회차 로딩 중 (" + (i + 1) + "/" + pending.length + ")";
-          try {
-            await loadSingleRoundQuestions(rk, true);
-          } catch (_) {}
-          if (rk === state.currentRound) renderAll();
-        }
-        if (note) note.textContent = "전체 " + state.rounds.length + "회차 준비 완료";
-      } finally {
-        state.bgLoading = false;
-      }
-    }
-
     async function fetchFromServer() {
       const header = document.getElementById("HeaderTitle");
       const list = document.getElementById("ListArea");
       const note = document.getElementById("LoadNote");
-      header.textContent = "9급 고용노동직 모의고사 — 최신 회차 불러오는 중...";
-      list.innerHTML = '<div class="card">최신 회차부터 먼저 불러오는 중입니다...</div>';
+      header.textContent = "9급 고용노동직 모의고사 — 불러오는 중...";
+      list.innerHTML = '<div class="card">회차 및 풀이 기록을 불러오는 중입니다...</div>';
       if (note) note.textContent = "";
 
       try {
-        const initData = await jsonpRequest({ action: "list" }, 35000);
-        if (!initData || initData.ok === false) {
-          throw new Error((initData && initData.error) || "응답 오류");
+        const data = await jsonpRequest({ action: "list" }, 35000);
+        if (!data || data.ok === false) {
+          throw new Error((data && data.error) || "응답 오류");
         }
 
-        state.recordsByRound = normalizeRecordsPayload(initData.records);
-        mergeRoundMetaAndQuestions(initData);
+        mergeRoundsPayload(data);
 
         if (!state.currentRound || !state.rounds.some(r => r.round === state.currentRound)) {
           state.currentRound = state.rounds.length ? state.rounds[0].round : "";
         }
 
-        if (state.currentRound && !state.loadedRounds[state.currentRound]) {
-          await loadSingleRoundQuestions(state.currentRound, true);
-        }
-
         state.singleIndex = 0;
         renderAll();
-        prefetchRemainingRoundsInBackground();
+        if (note) note.textContent = "전체 " + state.rounds.length + "회차 동기화 완료";
       } catch (err) {
         header.textContent = "9급 고용노동직 모의고사 — 연결 오류";
         list.innerHTML = '<div class="card">Apps Script 연결에 실패했습니다.<br><small>' + String(err && err.message ? err.message : err) + '</small></div>';
@@ -437,12 +445,16 @@
       const rk = normRound(roundKey || state.currentRound);
       if (!rk) return;
       const rec = ensureRecord(rk);
+      rec.updatedAt = rec.updatedAt || new Date().toISOString();
+      saveLocalBackup(rk, rec);
+
       const note = document.getElementById("LoadNote");
       const payload = {
-        action: "saveRecord",
-        record: {
+        action: "saveRoundRecord",
+        round: rk,
+        payload: {
           round: rk,
-          updatedAt: new Date().toISOString(),
+          updatedAt: rec.updatedAt,
           graded: Boolean(rec.graded),
           answers: Object.assign({}, rec.ans || {}),
           record: {
@@ -462,12 +474,25 @@
           headers: { "Content-Type": "text/plain;charset=utf-8" },
           body: JSON.stringify(payload)
         });
-        if (note) note.textContent = rk + " 서버 저장 완료";
+        if (note) note.textContent = rk + " 서버 저장 요청 완료";
         if (!opts.silent) alert(rk + " 풀이 기록을 서버에 저장 요청했습니다.");
       } catch (err) {
-        if (note) note.textContent = rk + " 서버 저장 실패";
+        if (note) note.textContent = rk + " 서버 저장 실패 (로컬 백업 유지)";
         if (!opts.silent) alert("서버 저장 실패: " + err);
       }
+    }
+
+    function scheduleSave(roundKey) {
+      const rk = normRound(roundKey || state.currentRound);
+      if (!rk) return;
+      const rec = ensureRecord(rk);
+      rec.updatedAt = new Date().toISOString();
+      saveLocalBackup(rk, rec);
+
+      if (state.saveTimers[rk]) clearTimeout(state.saveTimers[rk]);
+      state.saveTimers[rk] = setTimeout(() => {
+        saveToServer(rk, { silent: true });
+      }, 1200);
     }
 
     function cycleSlideMark(rec, qIdStr, idxStr, direction) {
@@ -475,15 +500,13 @@
       const cur = rec.optMarks[qIdStr][idxStr] || "";
       let next = "";
       if (direction === "left") {
-        // 왼쪽 슬라이드: 소거(ruled) <-> 해제
         next = cur === "ruled" ? "" : "ruled";
       } else {
-        // 오른쪽 슬라이드: 모호(unsure) <-> 해제
         next = cur === "unsure" ? "" : "unsure";
       }
       rec.optMarks[qIdStr][idxStr] = next;
       renderAll();
-      saveToServer(state.currentRound, { silent: true });
+      scheduleSave(state.currentRound);
     }
 
     function bindOptionSwipe(optEl, rec, qIdStr, idxStr) {
@@ -532,7 +555,7 @@
         if (!rec.optMarks[qIdStr]) rec.optMarks[qIdStr] = {};
         rec.optMarks[qIdStr][idxStr] = "";
         renderAll();
-        saveToServer(state.currentRound, { silent: true });
+        scheduleSave(state.currentRound);
       });
     }
 
@@ -542,8 +565,7 @@
       state.rounds.forEach(r => {
         const opt = document.createElement("option");
         opt.value = r.round;
-        const suffix = state.loadedRounds[r.round] ? " (" + r.count + "문항)" : " (대기중)";
-        opt.textContent = r.round + suffix;
+        opt.textContent = r.round + " (" + r.count + "문항)";
         if (r.round === state.currentRound) opt.selected = true;
         sel.appendChild(opt);
       });
@@ -565,13 +587,6 @@
       const graded = Boolean(rec.graded || state.tab === "review");
 
       header.textContent = (roundMeta ? roundMeta.title : "9급 고용노동직 모의고사") + (rKey ? " — " + rKey : "");
-
-      if (!state.loadedRounds[rKey] && rKey) {
-        singleNav.style.display = "none";
-        scoreBox.style.display = "none";
-        list.innerHTML = '<div class="card">' + rKey + ' 문항을 불러오는 중입니다...</div>';
-        return;
-      }
 
       if (qs.length > 0 && (rec.graded || state.tab === "review")) {
         let ok = 0;
@@ -662,6 +677,8 @@
           opt.addEventListener("click", () => {
             if (opt.dataset.swiped === "1") return;
             rec.ans[qIdStr] = idx;
+            rec.updatedAt = new Date().toISOString();
+            saveLocalBackup(rKey, rec);
             renderAll();
           });
 
@@ -678,6 +695,49 @@
 
         list.appendChild(card);
       });
+    }
+
+    function toggleNewRoundPanel(forceState) {
+      const panel = document.getElementById("NewRoundPanel");
+      const next = typeof forceState === "boolean" ? forceState : (panel.style.display !== "block");
+      panel.style.display = next ? "block" : "none";
+    }
+
+    async function submitNewRoundJson() {
+      const inputEl = document.getElementById("NewRoundJsonInput");
+      const btnEl = document.getElementById("SubmitNewRoundBtn");
+      const note = document.getElementById("LoadNote");
+      const rawText = (inputEl.value || "").trim();
+
+      if (!rawText) return alert("등록할 JSON을 붙여넣어 주세요.");
+      let parsed;
+      try {
+        parsed = JSON.parse(rawText);
+      } catch (e) {
+        return alert("JSON 형식이 올바르지 않습니다: " + e.message);
+      }
+      if (!parsed || !Array.isArray(parsed.questions) || parsed.questions.length === 0) {
+        return alert("questions 배열이 포함된 회차 JSON인지 확인해 주세요.");
+      }
+
+      btnEl.disabled = true;
+      if (note) note.textContent = "새 회차 업로드 중...";
+      try {
+        await fetch(API_URL, {
+          method: "POST",
+          mode: "no-cors",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({ action: "saveNewRound", roundData: parsed })
+        });
+        inputEl.value = "";
+        toggleNewRoundPanel(false);
+        if (parsed.round) state.currentRound = normRound(parsed.round);
+        setTimeout(fetchFromServer, 1800);
+      } catch (err) {
+        alert("업로드 실패: " + err);
+      } finally {
+        btnEl.disabled = false;
+      }
     }
 
     document.getElementById("TabSolve").addEventListener("click", () => {
@@ -704,11 +764,10 @@
       });
     });
 
-    document.getElementById("RoundSelect").addEventListener("change", async e => {
+    document.getElementById("RoundSelect").addEventListener("change", e => {
       state.currentRound = e.target.value;
       state.singleIndex = 0;
       renderAll();
-      await loadSingleRoundQuestions(state.currentRound, false);
     });
 
     document.getElementById("ModeToggle").addEventListener("click", e => {
@@ -738,6 +797,7 @@
     document.getElementById("GradeBtn").addEventListener("click", async () => {
       const rec = ensureRecord(state.currentRound);
       rec.graded = true;
+      rec.updatedAt = new Date().toISOString();
       renderAll();
       await saveToServer(state.currentRound, { silent: true });
     });
@@ -745,14 +805,19 @@
     document.getElementById("ResetBtn").addEventListener("click", async () => {
       if (!confirm("현재 회차의 풀이 기록을 초기화할까요?")) return;
       const rk = normRound(state.currentRound);
-      state.recordsByRound[rk] = {
-        round: rk, updatedAt: "", graded: false,
+      const fresh = {
+        round: rk, updatedAt: new Date().toISOString(), graded: false,
         ans: {}, optMarks: {}, singleGraded: {}, qa: {}
       };
+      state.recordsByRound[rk] = fresh;
+      saveLocalBackup(rk, fresh);
       renderAll();
       await saveToServer(rk, { silent: true });
     });
 
+    document.getElementById("OpenNewRoundBtn").addEventListener("click", () => toggleNewRoundPanel());
+    document.getElementById("CloseNewRoundBtn").addEventListener("click", () => toggleNewRoundPanel(false));
+    document.getElementById("SubmitNewRoundBtn").addEventListener("click", submitNewRoundJson);
     document.getElementById("ReloadBtn").addEventListener("click", fetchFromServer);
     document.getElementById("SaveTopBtn").addEventListener("click", () => saveToServer(state.currentRound));
     document.getElementById("SaveBottomBtn").addEventListener("click", () => saveToServer(state.currentRound));
