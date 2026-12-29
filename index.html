@@ -451,6 +451,11 @@
         };
       });
 
+      if (Array.isArray(data.vocab) && data.vocab.length > 0 && state.vocab.length === 0) {
+        state.vocab = data.vocab;
+        state.vocabLoaded = true;
+      }
+
       if (data.records && typeof data.records === "object") {
         Object.keys(data.records).forEach(k => {
           const rk = normRound(k);
@@ -490,41 +495,51 @@
       if (!silent) renderAll();
     }
 
+    function applyVocabPayload(data) {
+      const raw = data && data.vocab;
+      const arr = Array.isArray(raw)
+        ? raw
+        : (raw && (Array.isArray(raw.words) ? raw.words : Array.isArray(raw.items) ? raw.items : Array.isArray(raw.vocab) ? raw.vocab : []));
+      state.vocab = arr;
+
+      const rawServerState = data && data.vocabState && typeof data.vocabState === "object" ? data.vocabState : {};
+      const serverMap = rawServerState.words && typeof rawServerState.words === "object"
+        ? rawServerState.words
+        : rawServerState;
+      const localMap = loadLocalVocabState();
+      const merged = {};
+      Object.keys(serverMap).forEach(k => {
+        if (k === "updatedAt") return;
+        merged[k] = normalizeVocabStatus(serverMap[k]);
+      });
+      Object.keys(localMap).forEach(k => {
+        if (k === "updatedAt") return;
+        const localSt = normalizeVocabStatus(localMap[k]);
+        if (localSt !== "none") merged[k] = localSt;
+      });
+      state.vocabState = merged;
+      saveLocalVocabState(merged);
+      state.vocabPage = 0;
+      state.vocabLoaded = true;
+      state.vocabError = "";
+    }
+
     async function loadVocabFromServer(force) {
       if (state.vocabLoaded && !force) return;
       state.vocabError = "";
       renderAll();
       try {
         const data = await jsonpRequest({ action: "vocab", refresh: force ? "1" : "0" }, 35000);
-        if (data && data.ok !== false) {
-          const raw = data.vocab;
-          const arr = Array.isArray(raw)
-            ? raw
-            : (raw && (Array.isArray(raw.words) ? raw.words : Array.isArray(raw.items) ? raw.items : Array.isArray(raw.vocab) ? raw.vocab : []));
-          state.vocab = arr;
-
-          const rawServerState = data.vocabState && typeof data.vocabState === "object" ? data.vocabState : {};
-          const serverMap = rawServerState.words && typeof rawServerState.words === "object"
-            ? rawServerState.words
-            : rawServerState;
-          const localMap = loadLocalVocabState();
-          const merged = {};
-          Object.keys(serverMap).forEach(k => {
-            if (k === "updatedAt") return;
-            merged[k] = normalizeVocabStatus(serverMap[k]);
-          });
-          Object.keys(localMap).forEach(k => {
-            if (k === "updatedAt") return;
-            const localSt = normalizeVocabStatus(localMap[k]);
-            if (localSt !== "none") merged[k] = localSt;
-          });
-          state.vocabState = merged;
-          saveLocalVocabState(merged);
-          state.vocabPage = 0;
-          state.vocabLoaded = true;
+        if (data && data.ok !== false && (Array.isArray(data.vocab) || data.vocab || data.vocabState)) {
+          applyVocabPayload(data);
         } else {
-          state.vocabLoaded = true;
-          state.vocabError = (data && data.error) || "단어장 응답 오류";
+          const fallback = await jsonpRequest({ action: "list" }, 25000);
+          if (fallback && fallback.ok !== false && Array.isArray(fallback.vocab) && fallback.vocab.length > 0) {
+            applyVocabPayload(fallback);
+          } else {
+            state.vocabLoaded = true;
+            state.vocabError = (data && data.error) || "서버에서 vocab 데이터를 받지 못했습니다.";
+          }
         }
       } catch (err) {
         state.vocabLoaded = true;
