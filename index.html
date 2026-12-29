@@ -524,7 +524,7 @@
       state.vocabError = "";
     }
 
-    async function loadVocabFromServer(force) {
+async function loadVocabFromServer(force) {
   if (state.vocabLoaded && !force) return;
   state.vocabError = "";
   renderAll();
@@ -541,7 +541,6 @@
     let data = await jsonpRequest({ action: "vocab", refresh: force ? "1" : "0" }, 35000);
     let list = extractList(data);
 
-    // vocab 응답이 비었거나 실패하면 전체 목록(list)에서도 한 번 더 확인
     if (!list || data.ok === false) {
       const fallback = await jsonpRequest({ action: "list", refresh: force ? "1" : "0" }, 35000);
       const fbList = extractList(fallback);
@@ -555,11 +554,11 @@
       applyVocabPayload(Object.assign({}, data, { vocab: list }));
     } else {
       state.vocabLoaded = true;
-      state.vocabError = (data && data.error) || "단어장 파일을 찾지 못했습니다. (testVocab 로그 확인 필요)";
+      state.vocabError = (data && data.error) || "단어장 데이터가 비어 있습니다.";
     }
   } catch (err) {
     state.vocabLoaded = true;
-    state.vocabError = "연결 실패: " + (err && err.message ? err.message : String(err));
+    state.vocabError = err && err.message ? err.message : String(err);
   }
   renderAll();
 }
