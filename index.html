@@ -235,7 +235,6 @@
   </main>
 
   <script>
-    // 배포된 Apps Script 웹 앱 (/exec) URL로 교체하세요.
     const API_URL = "https://script.google.com/macros/s/AKfycbwR5g-hOkp5TC9xwIIDji-2jkPQPYEn5gRqBu8leUtcc2OKVJFOU2Mx2NTHHPfdmHbGiA/exec";
 
     const state = {
@@ -251,6 +250,14 @@
       vocabQuery: "",
       vocabRevealed: {}
     };
+
+    function escapeAttr(str) {
+      return String(str || "")
+        .replace(/&/g, "&")
+        .replace(/"/g, """)
+        .replace(/</g, "<")
+        .replace(/>/g, ">");
+    }
 
     function jsonpRequest(params, timeoutMs) {
       timeoutMs = timeoutMs || 35000;
@@ -432,7 +439,7 @@
       const rec = getRoundRecord(roundObj.round);
 
       const optionsHtml = state.rounds
-        .map((r) => `<option value="${r.round}" ${r.round === roundObj.round ? "selected" : ""}>${r.title || r.round}</option>`)
+        .map((r) => `<option value="${escapeAttr(r.round)}" ${r.round === roundObj.round ? "selected" : ""}>${escapeAttr(r.title || r.round)}</option>`)
         .join("");
 
       const questionsHtml = (roundObj.questions || []).map((q, idx) => {
@@ -446,7 +453,7 @@
             if (oIdx === Number(q.answer)) cls += " correct";
             else if (picked === oIdx) cls += " wrong";
           }
-          return `<button type="button" class="${cls}" data-qkey="${qKey}" data-oidx="${oIdx}" ${isGraded ? "disabled" : ""}>${opt}</button>`;
+          return `<button type="button" class="${cls}" data-qkey="${escapeAttr(qKey)}" data-oidx="${oIdx}" ${isGraded ? "disabled" : ""}>${opt}</button>`;
         }).join("");
 
         const expHtml = isGraded ? `
@@ -535,7 +542,7 @@
           <button type="button" class="vf ${state.vocabFilter === "all" ? "active" : ""}" data-vf="all">전체</button>
           <button type="button" class="vf ${state.vocabFilter === "known" ? "active" : ""}" data-vf="known">알아요</button>
           <button type="button" class="vf ${state.vocabFilter === "unknown" ? "active" : ""}" data-vf="unknown">몰라요</button>
-          <input id="vocabSearch" type="text" placeholder="단어·뜻 검색" value="${state.vocabQuery.replace(/"/g, """)}" />
+          <input id="vocabSearch" type="text" placeholder="단어·뜻 검색" value="${escapeAttr(state.vocabQuery)}" />
           <button id="btnReloadVocab" type="button">단어 새로고침</button>
         </div>`;
 
@@ -571,7 +578,7 @@
         const meaning = item.meaning || item.definition || "";
         const example = item.example || "";
         return `
-          <div class="card vocab-card ${isOpen ? "is-open" : ""}" data-vkey="${key}">
+          <div class="card vocab-card ${isOpen ? "is-open" : ""}" data-vkey="${escapeAttr(key)}">
             <div class="vocab-top">
               <div class="vocab-word">${word}</div>
               ${pos ? `<span class="vocab-pos">${pos}</span>` : ""}
@@ -582,8 +589,8 @@
               ${example ? `<div class="vocab-example">${example}</div>` : ""}
             </div>
             <div class="vocab-actions">
-              <button type="button" class="v-known" data-vkey="${key}">알아요</button>
-              <button type="button" class="v-unknown" data-vkey="${key}">몰라요</button>
+              <button type="button" class="v-known" data-vkey="${escapeAttr(key)}">알아요</button>
+              <button type="button" class="v-unknown" data-vkey="${escapeAttr(key)}">몰라요</button>
             </div>
           </div>`;
       }).join("") : '<div class="card">조건에 맞는 단어가 없습니다.</div>';
