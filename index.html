@@ -128,15 +128,28 @@
     .vocab-card {
       cursor: pointer;
       transition: border-color 0.15s ease, box-shadow 0.15s ease;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      padding: 22px 18px;
     }
     .vocab-card:hover {
       border-color: var(--navy);
     }
     .vocab-top {
       display: flex;
-      align-items: baseline;
-      justify-content: space-between;
-      gap: 12px;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      width: 100%;
+    }
+    .vocab-meta {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      justify-content: center;
       flex-wrap: wrap;
     }
     .vocab-word {
@@ -171,12 +184,14 @@
     }
     .vocab-meaning {
       display: none;
+      width: 100%;
       margin-top: 12px;
       padding-top: 12px;
       border-top: 1px dashed var(--border);
       font-size: 17px;
       font-weight: 600;
       color: var(--text);
+      text-align: center;
     }
     .vocab-card.is-open .vocab-meaning {
       display: block;
@@ -194,8 +209,10 @@
     }
     .vocab-actions {
       display: flex;
+      justify-content: flex-end;
       gap: 8px;
-      margin-top: 12px;
+      margin-top: 14px;
+      width: 100%;
     }
     .vocab-actions button.is-selected-known {
       background: var(--ok);
@@ -613,7 +630,7 @@
       const q = state.vocabQuery.trim().toLowerCase();
       const filtered = state.vocab.filter((item, idx) => {
         const key = getVocabKey(item, idx);
-        const st = state.vocabState[key]; // "known" | "unknown" | undefined
+        const st = state.vocabState[key];
         if (state.vocabFilter === "all" && (st === "known" || st === "unknown")) return false;
         if (state.vocabFilter === "known" && st !== "known") return false;
         if (state.vocabFilter === "unknown" && st !== "unknown") return false;
@@ -663,7 +680,7 @@
           <div class="card vocab-card ${isOpen ? "is-open" : ""}" data-vkey="${escapeAttr(key)}">
             <div class="vocab-top">
               <div class="vocab-word">${word}</div>
-              <div style="display:flex;gap:6px;align-items:center;">
+              <div class="vocab-meta">
                 ${pos ? `<span class="vocab-pos">${pos}</span>` : ""}
                 ${pillHtml}
               </div>
