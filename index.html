@@ -194,7 +194,7 @@
     </div>
 
     <div class="toolbar">
-      <select id="RoundSelect"></select>
+      <select id=""></select>
       <button id="ModeToggle" class="chip" type="button">모드: 전체목록</button>
       <button id="WrongOnlyBtn" class="chip" type="button">오답만 보기</button>
       <button id="OpenNewRoundBtn" class="btn" type="button">+ 회차등록</button>
@@ -356,59 +356,26 @@
       return state.recordsByRound[rk];
     }
 
-    function mergeRoundsPayload(data) {
-      const list = Array.isArray(data.rounds) ? data.rounds : [];
-      const metaMap = {};
-
-      list.forEach(entry => {
-        if (!entry) return;
-        const rk = normRound(entry.round || entry.title);
-        if (!rk) return;
-
-        const qs = Array.isArray(entry.questions) ? entry.questions : [];
-        if (qs.length > 0) {
-          state.questionsByRound[rk] = qs;
-          state.loadedRounds[rk] = true;
-        }
-
-        const serverRec = entry.userRecord && typeof entry.userRecord === "object"
-          ? normalizeSingleRecord(rk, entry.userRecord)
-          : null;
-        const localRec = loadLocalBackup(rk);
-        const existingRec = state.recordsByRound[rk];
-
-        const candidates = [existingRec, localRec, serverRec].filter(Boolean);
-        candidates.sort((a, b) => (Date.parse(b.updatedAt || 0) || 0) - (Date.parse(a.updatedAt || 0) || 0));
-        if (candidates.length > 0) {
-          const picked = candidates[0];
-          state.recordsByRound[rk] = picked;
-          saveLocalBackup(rk, picked);
-        }
-
-        metaMap[rk] = {
-          round: rk,
-          title: entry.title || ("9급 고용노동직 모의고사 (" + rk + ")"),
-          count: qs.length || Number(entry.count || 0)
-        };
-      });
-
-      if (data.records && typeof data.records === "object") {
-        Object.keys(data.records).forEach(k => {
-          const rk = normRound(k);
-          const rec = normalizeSingleRecord(rk, data.records[k]);
-          const prev = state.recordsByRound[rk];
-          const prevTs = Date.parse((prev && prev.updatedAt) || 0) || 0;
-          const nextTs = Date.parse(rec.updatedAt || 0) || 0;
-          if (!prev || nextTs >= prevTs) {
-            state.recordsByRound[rk] = rec;
-            saveLocalBackup(rk, rec);
-          }
-        });
+    async function loadSingleRoundQuestions(roundKey, silent) {
+      const rk = normRound(roundKey);
+      if (!rk) return;
+      if (state.loadedRounds[rk] && Array.isArray(state.questionsByRound[rk]) && state.questionsByRound[rk].length > 0) {
+        return;
       }
 
-      state.rounds = Object.keys(metaMap)
-        .sort((a, b) => b.localeCompare(a, "ko", { numeric: true }))
-        .map(k => metaMap[k]);
+      const data = await jsonpRequest({ action: "questions", round: rk, refresh: "1" }, 35000);
+      if (data && data.ok !== false && Array.isArray(data.questions)) {
+        const match =
+          data.questions.find(item => normRound(item.round || item.title) === rk) ||
+          data.questions[0];
+        if (match && Array.isArray(match.questions) && match.questions.length > 0) {
+          state.questionsByRound[rk] = match.questions;
+          state.loadedRounds[rk] = true;
+          const meta = state.rounds.find(r => r.round === rk);
+          if (meta) meta.count = match.questions.length;
+        }
+      }
+      if (!silent) renderAll();
     }
 
     async function fetchFromServer() {
@@ -420,7 +387,7 @@
       if (note) note.textContent = "";
 
       try {
-        const data = await jsonpRequest({ action: "list" }, 35000);
+        const data = await jsonpRequest({ action: "list", refresh: "1" }, 35000);
         if (!data || data.ok === false) {
           throw new Error((data && data.error) || "응답 오류");
         }
@@ -431,6 +398,10 @@
           state.currentRound = state.rounds.length ? state.rounds[0].round : "";
         }
 
+        if (state.currentRound) {
+          await loadSingleRoundQuestions(state.currentRound, true);
+        }
+
         state.singleIndex = 0;
         renderAll();
         if (note) note.textContent = "전체 " + state.rounds.length + "회차 동기화 완료";
@@ -439,6 +410,7 @@
         list.innerHTML = '<div class="card">Apps Script 연결에 실패했습니다.<br><small>' + String(err && err.message ? err.message : err) + '</small></div>';
       }
     }
+
 
     async function saveToServer(roundKey, options) {
       const opts = options || {};
@@ -572,7 +544,7 @@
     }
 
     function renderAll() {
-      renderRoundSelect();
+      render();
       const header = document.getElementById("HeaderTitle");
       const scoreBox = document.getElementById("ScoreBox");
       const singleNav = document.getElementById("SingleNav");
@@ -764,11 +736,13 @@
       });
     });
 
-    document.getElementById("RoundSelect").addEventListener("change", e => {
+        document.getElementById("RoundSelect").addEventListener("change", async e => {
       state.currentRound = e.target.value;
       state.singleIndex = 0;
       renderAll();
+      await loadSingleRoundQuestions(state.currentRound, false);
     });
+
 
     document.getElementById("ModeToggle").addEventListener("click", e => {
       state.viewMode = state.viewMode === "all" ? "single" : "all";
