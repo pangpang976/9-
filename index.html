@@ -167,6 +167,7 @@
       font-size: 14px;
       line-height: 1.55;
     }
+    .vocab-toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
     .vocab-card {
       background: var(--card);
       border: 1px solid var(--border);
@@ -178,6 +179,9 @@
       align-items: center;
       gap: 12px;
     }
+    .vocab-actions { display: flex; gap: 6px; flex-shrink: 0; }
+    .v-chip { padding: 4px 9px; font-size: 12px; border-radius: 6px; border: 1px solid var(--border); background: #fff; cursor: pointer; }
+    .v-chip.active { background: var(--primary); color: #fff; border-color: var(--primary); }
     .vocab-word { font-weight: 700; font-size: 16px; color: var(--primary); }
     .vocab-meaning { font-size: 14px; color: var(--text); margin-top: 3px; }
     .vocab-meta { font-size: 12px; color: var(--muted); margin-top: 2px; }
@@ -263,8 +267,9 @@
   </main>
 
   <script>
-    const API_URL = "https://script.google.com/macros/s/AKfycbyg9QUpaWgrMPArGBFzkirDujgOZSR8CPXeZ554NV7LpypA_J8U7xWCxD1F_VJrZx-4SQ/exec";
+    const API_URL = "https://script.google.com/macros/s/AKfycbxAmuZjO1Lkp-p6NcMM4hS68J0UVZvWPTmsPnPcv1iTTOfTGSpSxeXmol3fyjH5D3b7DQ/exec";
     const LOCAL_BACKUP_PREFIX = "mol_9g_record_v1_";
+    const LOCAL_VOCAB_KEY = "mol_9g_vocab_v1";
 
     const state = {
       tab: "solve",
@@ -280,6 +285,7 @@
       saveTimers: {},
       vocab: [],
       vocabState: {},
+      vocabFilter: "ALL",
       vocabLoaded: false
     };
 
@@ -380,6 +386,21 @@
       } catch (_) {}
     }
 
+    function loadLocalVocabState() {
+      try {
+        const raw = localStorage.getItem(LOCAL_VOCAB_KEY);
+        return raw ? JSON.parse(raw) : {};
+      } catch (_) {
+        return {};
+      }
+    }
+
+    function saveLocalVocabState(st) {
+      try {
+        localStorage.setItem(LOCAL_VOCAB_KEY, JSON.stringify(st || {}));
+      } catch (_) {}
+    }
+
     function ensureRecord(roundKey) {
       const rk = normRound(roundKey);
       if (!state.recordsByRound[rk]) {
@@ -451,7 +472,7 @@
       if (!silent) renderAll();
     }
 
-async function loadVocabFromServer() {
+    async function loadVocabFromServer() {
       const list = document.getElementById("ListArea");
       try {
         const data = await jsonpRequest({ action: "vocab", refresh: "1" }, 20000);
@@ -461,7 +482,8 @@ async function loadVocabFromServer() {
             ? raw
             : (raw && (Array.isArray(raw.words) ? raw.words : Array.isArray(raw.items) ? raw.items : Array.isArray(raw.vocab) ? raw.vocab : []));
           state.vocab = arr;
-          state.vocabState = data.vocabState && typeof data.vocabState === "object" ? data.vocabState : {};
+          const serverState = data.vocabState && typeof data.vocabState === "object" ? data.vocabState : {};
+          state.vocabState = Object.assign({}, serverState, loadLocalVocabState());
           state.vocabLoaded = true;
         } else {
           state.vocabLoaded = true;
@@ -659,18 +681,73 @@ async function loadVocabFromServer() {
           list.innerHTML = '<div class="card">표시할 기출 단어가 없습니다.</div>';
           return;
         }
-        state.vocab.forEach(item => {
+
+        const filterBar = document.createElement("div");
+        filterBar.className = "vocab-toolbar";
+        [
+          ["ALL", "전체"],
+          ["unknown", "모름"],
+          ["unsure", "헷갈림"],
+          ["known", "암기"]
+        ].forEach(([key, label]) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "v-chip" + (state.vocabFilter === key ? " active" : "");
+          btn.textContent = label;
+          btn.addEventListener("click", () => {
+            state.vocabFilter = key;
+            renderAll();
+          });
+          filterBar.appendChild(btn);
+        });
+        list.appendChild(filterBar);
+
+        const filteredVocab = state.vocab.filter(item => {
+          const word = typeof item === "string" ? item : (item.word || item.term || item.en || "");
+          const st = state.vocabState[word] || "unknown";
+          return state.vocabFilter === "ALL" || st === state.vocabFilter;
+        });
+
+        if (!filteredVocab.length) {
+          const empty = document.createElement("div");
+          empty.className = "card";
+          empty.textContent = "선택한 분류에 해당하는 단어가 없습니다.";
+          list.appendChild(empty);
+          return;
+        }
+
+        filteredVocab.forEach(item => {
           const word = typeof item === "string" ? item : (item.word || item.term || item.en || "");
           const meaning = typeof item === "object" ? (item.meaning || item.ko || item.def || "") : "";
           const meta = typeof item === "object" ? (item.source || item.round || item.example || "") : "";
+          const curStatus = state.vocabState[word] || "unknown";
+
           const card = document.createElement("div");
           card.className = "vocab-card";
-          card.innerHTML =
-            '<div>' +
-              '<div class="vocab-word">' + sanitizeRichText(word) + '</div>' +
-              (meaning ? '<div class="vocab-meaning">' + sanitizeRichText(meaning) + '</div>' : '') +
-              (meta ? '<div class="vocab-meta">' + sanitizeRichText(meta) + '</div>' : '') +
-            '</div>';
+
+          const left = document.createElement("div");
+          left.innerHTML =
+            '<div class="vocab-word">' + sanitizeRichText(word) + '</div>' +
+            (meaning ? '<div class="vocab-meaning">' + sanitizeRichText(meaning) + '</div>' : '') +
+            (meta ? '<div class="vocab-meta">' + sanitizeRichText(meta) + '</div>' : '');
+
+          const right = document.createElement("div");
+          right.className = "vocab-actions";
+          [["unknown", "모름"], ["unsure", "헷갈림"], ["known", "암기"]].forEach(([stKey, stLabel]) => {
+            const b = document.createElement("button");
+            b.type = "button";
+            b.className = "v-chip" + (curStatus === stKey ? " active" : "");
+            b.textContent = stLabel;
+            b.addEventListener("click", () => {
+              state.vocabState[word] = stKey;
+              saveLocalVocabState(state.vocabState);
+              renderAll();
+            });
+            right.appendChild(b);
+          });
+
+          card.appendChild(left);
+          card.appendChild(right);
           list.appendChild(card);
         });
         return;
