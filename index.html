@@ -67,7 +67,7 @@
       align-items: center;
       margin-bottom: 12px;
     }
-    .chip, .btn, select {
+    .chip, .btn, select, .search-input {
       padding: 8px 12px;
       border: 1px solid var(--border);
       border-radius: 7px;
@@ -76,6 +76,7 @@
       font-size: 14px;
       cursor: pointer;
     }
+    .search-input { cursor: text; min-width: 180px; }
     .chip.active, .btn.primary {
       background: var(--primary);
       color: #fff;
@@ -167,7 +168,7 @@
       font-size: 14px;
       line-height: 1.55;
     }
-    .vocab-toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+    .vocab-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
     .vocab-card {
       background: var(--card);
       border: 1px solid var(--border);
@@ -199,7 +200,7 @@
       header { font-size: 21px; padding: 16px 22px; }
       .container { max-width: 1080px; }
       .tab-btn { font-size: 17px; padding: 14px; }
-      .chip, .btn, select { font-size: 16px; padding: 10px 14px; }
+      .chip, .btn, select, .search-input { font-size: 16px; padding: 10px 14px; }
       .q-head { font-size: 15px; }
       .q-stem { font-size: 19px; line-height: 1.6; }
       .q-passage { font-size: 17px; line-height: 1.7; padding: 14px 16px; }
@@ -270,6 +271,7 @@
     const API_URL = "https://script.google.com/macros/s/AKfycbxAmuZjO1Lkp-p6NcMM4hS68J0UVZvWPTmsPnPcv1iTTOfTGSpSxeXmol3fyjH5D3b7DQ/exec";
     const LOCAL_BACKUP_PREFIX = "mol_9g_record_v1_";
     const LOCAL_VOCAB_KEY = "mol_9g_vocab_v1";
+    const VOCAB_PAGE_SIZE = 50;
 
     const state = {
       tab: "solve",
@@ -286,6 +288,8 @@
       vocab: [],
       vocabState: {},
       vocabFilter: "ALL",
+      vocabQuery: "",
+      vocabPage: 0,
       vocabLoaded: false
     };
 
@@ -326,7 +330,7 @@
           done = true;
           cleanup();
           reject(new Error("응답 시간 초과"));
-        }, timeoutMs || 25000);
+        }, timeoutMs || 35000);
 
         function cleanup() {
           clearTimeout(timer);
@@ -474,8 +478,9 @@
 
     async function loadVocabFromServer() {
       const list = document.getElementById("ListArea");
+      if (list) list.innerHTML = '<div class="card">단어장 불러오는 중...</div>';
       try {
-        const data = await jsonpRequest({ action: "vocab", refresh: "1" }, 20000);
+        const data = await jsonpRequest({ action: "vocab", refresh: "1" }, 35000);
         if (data && data.ok !== false) {
           const raw = data.vocab;
           const arr = Array.isArray(raw)
@@ -484,6 +489,7 @@
           state.vocab = arr;
           const serverState = data.vocabState && typeof data.vocabState === "object" ? data.vocabState : {};
           state.vocabState = Object.assign({}, serverState, loadLocalVocabState());
+          state.vocabPage = 0;
           state.vocabLoaded = true;
         } else {
           state.vocabLoaded = true;
@@ -658,6 +664,127 @@
       });
     }
 
+    function renderVocabTab(list) {
+      const filterBar = document.createElement("div");
+      filterBar.className = "vocab-toolbar";
+
+      [
+        ["ALL", "전체"],
+        ["unknown", "모름"],
+        ["unsure", "헷갈림"],
+        ["known", "암기"]
+      ].forEach(([key, label]) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "v-chip" + (state.vocabFilter === key ? " active" : "");
+        btn.textContent = label;
+        btn.addEventListener("click", () => {
+          state.vocabFilter = key;
+          state.vocabPage = 0;
+          renderAll();
+        });
+        filterBar.appendChild(btn);
+      });
+
+      const search = document.createElement("input");
+      search.type = "search";
+      search.className = "search-input";
+      search.placeholder = "단어·뜻 검색";
+      search.value = state.vocabQuery;
+      search.addEventListener("input", e => {
+        state.vocabQuery = e.target.value.trim().toLowerCase();
+        state.vocabPage = 0;
+        renderAll();
+      });
+      filterBar.appendChild(search);
+      list.appendChild(filterBar);
+
+      const q = state.vocabQuery;
+      const filteredVocab = state.vocab.filter(item => {
+        const word = typeof item === "string" ? item : (item.word || item.term || item.en || "");
+        const meaning = typeof item === "object" ? (item.meaning || item.ko || item.def || "") : "";
+        const st = state.vocabState[word] || "unknown";
+        if (state.vocabFilter !== "ALL" && st !== state.vocabFilter) return false;
+        if (q && !String(word).toLowerCase().includes(q) && !String(meaning).toLowerCase().includes(q)) return false;
+        return true;
+      });
+
+      const totalPages = Math.max(1, Math.ceil(filteredVocab.length / VOCAB_PAGE_SIZE));
+      if (state.vocabPage >= totalPages) state.vocabPage = totalPages - 1;
+      if (state.vocabPage < 0) state.vocabPage = 0;
+
+      const nav = document.createElement("div");
+      nav.className = "vocab-toolbar";
+      const prevBtn = document.createElement("button");
+      prevBtn.type = "button";
+      prevBtn.className = "btn";
+      prevBtn.textContent = "이전";
+      prevBtn.disabled = state.vocabPage === 0;
+      prevBtn.addEventListener("click", () => { state.vocabPage--; renderAll(); });
+
+      const info = document.createElement("span");
+      info.className = "load-note";
+      info.textContent = filteredVocab.length + "단어 · " + (state.vocabPage + 1) + " / " + totalPages + "쪽";
+
+      const nextBtn = document.createElement("button");
+      nextBtn.type = "button";
+      nextBtn.className = "btn";
+      nextBtn.textContent = "다음";
+      nextBtn.disabled = state.vocabPage >= totalPages - 1;
+      nextBtn.addEventListener("click", () => { state.vocabPage++; renderAll(); });
+
+      nav.appendChild(prevBtn);
+      nav.appendChild(info);
+      nav.appendChild(nextBtn);
+      list.appendChild(nav);
+
+      if (!filteredVocab.length) {
+        const empty = document.createElement("div");
+        empty.className = "card";
+        empty.textContent = "선택한 조건에 해당하는 단어가 없습니다.";
+        list.appendChild(empty);
+        return;
+      }
+
+      const start = state.vocabPage * VOCAB_PAGE_SIZE;
+      const pageItems = filteredVocab.slice(start, start + VOCAB_PAGE_SIZE);
+
+      pageItems.forEach(item => {
+        const word = typeof item === "string" ? item : (item.word || item.term || item.en || "");
+        const meaning = typeof item === "object" ? (item.meaning || item.ko || item.def || "") : "";
+        const meta = typeof item === "object" ? (item.source || item.round || item.example || "") : "";
+        const curStatus = state.vocabState[word] || "unknown";
+
+        const card = document.createElement("div");
+        card.className = "vocab-card";
+
+        const left = document.createElement("div");
+        left.innerHTML =
+          '<div class="vocab-word">' + sanitizeRichText(word) + '</div>' +
+          (meaning ? '<div class="vocab-meaning">' + sanitizeRichText(meaning) + '</div>' : '') +
+          (meta ? '<div class="vocab-meta">' + sanitizeRichText(meta) + '</div>' : '');
+
+        const right = document.createElement("div");
+        right.className = "vocab-actions";
+        [["unknown", "모름"], ["unsure", "헷갈림"], ["known", "암기"]].forEach(([stKey, stLabel]) => {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "v-chip" + (curStatus === stKey ? " active" : "");
+          b.textContent = stLabel;
+          b.addEventListener("click", () => {
+            state.vocabState[word] = stKey;
+            saveLocalVocabState(state.vocabState);
+            renderAll();
+          });
+          right.appendChild(b);
+        });
+
+        card.appendChild(left);
+        card.appendChild(right);
+        list.appendChild(card);
+      });
+    }
+
     function renderAll() {
       renderRoundSelect();
       const header = document.getElementById("HeaderTitle");
@@ -677,79 +804,7 @@
           list.innerHTML = '<div class="card">영어 단어장을 불러오는 중입니다...</div>';
           return;
         }
-        if (!state.vocab.length) {
-          list.innerHTML = '<div class="card">표시할 기출 단어가 없습니다.</div>';
-          return;
-        }
-
-        const filterBar = document.createElement("div");
-        filterBar.className = "vocab-toolbar";
-        [
-          ["ALL", "전체"],
-          ["unknown", "모름"],
-          ["unsure", "헷갈림"],
-          ["known", "암기"]
-        ].forEach(([key, label]) => {
-          const btn = document.createElement("button");
-          btn.type = "button";
-          btn.className = "v-chip" + (state.vocabFilter === key ? " active" : "");
-          btn.textContent = label;
-          btn.addEventListener("click", () => {
-            state.vocabFilter = key;
-            renderAll();
-          });
-          filterBar.appendChild(btn);
-        });
-        list.appendChild(filterBar);
-
-        const filteredVocab = state.vocab.filter(item => {
-          const word = typeof item === "string" ? item : (item.word || item.term || item.en || "");
-          const st = state.vocabState[word] || "unknown";
-          return state.vocabFilter === "ALL" || st === state.vocabFilter;
-        });
-
-        if (!filteredVocab.length) {
-          const empty = document.createElement("div");
-          empty.className = "card";
-          empty.textContent = "선택한 분류에 해당하는 단어가 없습니다.";
-          list.appendChild(empty);
-          return;
-        }
-
-        filteredVocab.forEach(item => {
-          const word = typeof item === "string" ? item : (item.word || item.term || item.en || "");
-          const meaning = typeof item === "object" ? (item.meaning || item.ko || item.def || "") : "";
-          const meta = typeof item === "object" ? (item.source || item.round || item.example || "") : "";
-          const curStatus = state.vocabState[word] || "unknown";
-
-          const card = document.createElement("div");
-          card.className = "vocab-card";
-
-          const left = document.createElement("div");
-          left.innerHTML =
-            '<div class="vocab-word">' + sanitizeRichText(word) + '</div>' +
-            (meaning ? '<div class="vocab-meaning">' + sanitizeRichText(meaning) + '</div>' : '') +
-            (meta ? '<div class="vocab-meta">' + sanitizeRichText(meta) + '</div>' : '');
-
-          const right = document.createElement("div");
-          right.className = "vocab-actions";
-          [["unknown", "모름"], ["unsure", "헷갈림"], ["known", "암기"]].forEach(([stKey, stLabel]) => {
-            const b = document.createElement("button");
-            b.type = "button";
-            b.className = "v-chip" + (curStatus === stKey ? " active" : "");
-            b.textContent = stLabel;
-            b.addEventListener("click", () => {
-              state.vocabState[word] = stKey;
-              saveLocalVocabState(state.vocabState);
-              renderAll();
-            });
-            right.appendChild(b);
-          });
-
-          card.appendChild(left);
-          card.appendChild(right);
-          list.appendChild(card);
-        });
+        renderVocabTab(list);
         return;
       }
 
@@ -932,6 +987,7 @@
 
     document.getElementById("TabVocab").addEventListener("click", () => {
       setActiveTab("vocab");
+      state.vocabPage = 0;
       renderAll();
       loadVocabFromServer();
     });
