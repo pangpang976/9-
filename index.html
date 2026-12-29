@@ -181,8 +181,8 @@
       gap: 12px;
     }
     .vocab-actions { display: flex; gap: 6px; flex-shrink: 0; }
-    .v-chip { padding: 4px 9px; font-size: 12px; border-radius: 6px; border: 1px solid var(--border); background: #fff; cursor: pointer; }
-    .v-chip.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .v-chip { padding: 6px 10px; font-size: 13px; border-radius: 6px; border: 1px solid var(--border); background: #fff; cursor: pointer; }
+    .v-chip.active { background: var(--primary); color: #fff; border-color: var(--primary); font-weight: 600; }
     .vocab-word { font-weight: 700; font-size: 16px; color: var(--primary); }
     .vocab-meaning { font-size: 14px; color: var(--text); margin-top: 3px; }
     .vocab-meta { font-size: 12px; color: var(--muted); margin-top: 2px; }
@@ -231,7 +231,7 @@
       <button class="chip" data-sub="행정법총론" type="button">행정법총론</button>
     </div>
 
-    <div class="toolbar">
+    <div id="RoundBar" class="toolbar">
       <select id="RoundSelect"></select>
       <button id="ModeToggle" class="chip" type="button">모드: 전체목록</button>
       <button id="WrongOnlyBtn" class="chip" type="button">오답만 보기</button>
@@ -405,6 +405,12 @@
       } catch (_) {}
     }
 
+    function normalizeVocabStatus(val) {
+      if (val === "known" || val === true) return "known";
+      if (val === "unknown" || val === false) return "unknown";
+      return "none";
+    }
+
     function ensureRecord(roundKey) {
       const rk = normRound(roundKey);
       if (!state.recordsByRound[rk]) {
@@ -488,7 +494,11 @@
             : (raw && (Array.isArray(raw.words) ? raw.words : Array.isArray(raw.items) ? raw.items : Array.isArray(raw.vocab) ? raw.vocab : []));
           state.vocab = arr;
           const serverState = data.vocabState && typeof data.vocabState === "object" ? data.vocabState : {};
-          state.vocabState = Object.assign({}, serverState, loadLocalVocabState());
+          const mergedState = Object.assign({}, serverState, loadLocalVocabState());
+          Object.keys(mergedState).forEach(k => {
+            mergedState[k] = normalizeVocabStatus(mergedState[k]);
+          });
+          state.vocabState = mergedState;
           state.vocabPage = 0;
           state.vocabLoaded = true;
         } else {
@@ -670,9 +680,8 @@
 
       [
         ["ALL", "전체"],
-        ["unknown", "모름"],
-        ["unsure", "헷갈림"],
-        ["known", "암기"]
+        ["known", "알아요"],
+        ["unknown", "몰라요"]
       ].forEach(([key, label]) => {
         const btn = document.createElement("button");
         btn.type = "button";
@@ -703,7 +712,7 @@
       const filteredVocab = state.vocab.filter(item => {
         const word = typeof item === "string" ? item : (item.word || item.term || item.en || "");
         const meaning = typeof item === "object" ? (item.meaning || item.ko || item.def || "") : "";
-        const st = state.vocabState[word] || "unknown";
+        const st = normalizeVocabStatus(state.vocabState[word]);
         if (state.vocabFilter !== "ALL" && st !== state.vocabFilter) return false;
         if (q && !String(word).toLowerCase().includes(q) && !String(meaning).toLowerCase().includes(q)) return false;
         return true;
@@ -753,7 +762,7 @@
         const word = typeof item === "string" ? item : (item.word || item.term || item.en || "");
         const meaning = typeof item === "object" ? (item.meaning || item.ko || item.def || "") : "";
         const meta = typeof item === "object" ? (item.source || item.round || item.example || "") : "";
-        const curStatus = state.vocabState[word] || "unknown";
+        const curStatus = normalizeVocabStatus(state.vocabState[word]);
 
         const card = document.createElement("div");
         card.className = "vocab-card";
@@ -766,7 +775,7 @@
 
         const right = document.createElement("div");
         right.className = "vocab-actions";
-        [["unknown", "모름"], ["unsure", "헷갈림"], ["known", "암기"]].forEach(([stKey, stLabel]) => {
+        [["known", "알아요"], ["unknown", "몰라요"]].forEach(([stKey, stLabel]) => {
           const b = document.createElement("button");
           b.type = "button";
           b.className = "v-chip" + (curStatus === stKey ? " active" : "");
@@ -791,12 +800,19 @@
       const scoreBox = document.getElementById("ScoreBox");
       const singleNav = document.getElementById("SingleNav");
       const list = document.getElementById("ListArea");
+      const isVocab = state.tab === "vocab";
+
+      document.getElementById("SubjectBar").style.display = isVocab ? "none" : "flex";
+      document.getElementById("RoundBar").style.display = isVocab ? "none" : "flex";
+      document.querySelector(".footer-actions").style.display = isVocab ? "none" : "flex";
 
       const rKey = normRound(state.currentRound);
       const roundMeta = state.rounds.find(r => r.round === rKey);
-      header.textContent = (roundMeta ? roundMeta.title : "9급 고용노동직 모의고사") + (rKey ? " — " + rKey : "");
+      header.textContent = isVocab
+        ? "9급 고용노동직 모의고사 — 영어 단어장"
+        : (roundMeta ? roundMeta.title : "9급 고용노동직 모의고사") + (rKey ? " — " + rKey : "");
 
-      if (state.tab === "vocab") {
+      if (isVocab) {
         scoreBox.style.display = "none";
         singleNav.style.display = "none";
         list.innerHTML = "";
