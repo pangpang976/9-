@@ -251,19 +251,18 @@
       vocabError: "",
       vocabFilter: "all",
       vocabQuery: "",
-      vocabRevealed: {}
+      vocabRevealed: {},
+      vocabPage: 1,
+      vocabPageSize: 50
     };
 
     function escapeAttr(str) {
-      const amp = "&" + "amp;";
-      const quot = "&" + "quot;";
-      const lt = "&" + "lt;";
-      const gt = "&" + "gt;";
+      const AMP = String.fromCharCode(38);
       return String(str || "")
-        .replace(/&/g, amp)
-        .replace(/"/g, quot)
-        .replace(/</g, lt)
-        .replace(/>/g, gt);
+        .replace(/&/g, AMP + "amp;")
+        .replace(/"/g, AMP + "quot;")
+        .replace(/</g, AMP + "lt;")
+        .replace(/>/g, AMP + "gt;");
     }
 
     function jsonpRequest(params, timeoutMs) {
@@ -315,6 +314,7 @@
         ? data.vocab
         : (data.vocab && Array.isArray(data.vocab.words)) ? data.vocab.words : [];
       state.vocab = list;
+      state.vocabPage = 1;
       if (data.vocabState && typeof data.vocabState === "object") {
         state.vocabState = Object.assign({}, state.vocabState, data.vocabState);
       }
@@ -596,7 +596,25 @@
         return word.includes(q) || meaning.includes(q);
       });
 
-      const cardsHtml = filtered.length ? filtered.map((item, idx) => {
+      const pageSize = state.vocabPageSize || 50;
+      const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+      if (state.vocabPage > totalPages) state.vocabPage = totalPages;
+      if (state.vocabPage < 1) state.vocabPage = 1;
+
+      const startIdx = (state.vocabPage - 1) * pageSize;
+      const pageItems = filtered.slice(startIdx, startIdx + pageSize);
+
+      const pagerHtml = filtered.length ? `
+        <div class="toolbar" style="justify-content:space-between;">
+          <span class="vocab-hint">총 ${filtered.length}개 중 ${startIdx + 1}~${Math.min(filtered.length, startIdx + pageSize)}개 (${state.vocabPage} / ${totalPages} 페이지)</span>
+          <div style="display:flex;gap:8px;">
+            <button type="button" id="btnVocabPrev" ${state.vocabPage <= 1 ? "disabled" : ""}>이전 50개</button>
+            <button type="button" id="btnVocabNext" ${state.vocabPage >= totalPages ? "disabled" : ""}>다음 50개</button>
+          </div>
+        </div>` : "";
+
+      const cardsHtml = pageItems.length ? pageItems.map((item, i) => {
+        const idx = startIdx + i;
         const key = getVocabKey(item, idx);
         const isOpen = Boolean(state.vocabRevealed[key]);
         const word = item.word || item.term || "";
@@ -621,8 +639,23 @@
           </div>`;
       }).join("") : '<div class="card">조건에 맞는 단어가 없습니다.</div>';
 
-      el.innerHTML = `${filterBtns}${cardsHtml}`;
+      el.innerHTML = `${filterBtns}${pagerHtml}${cardsHtml}${pagerHtml}`;
       bindVocabToolbar();
+
+      el.querySelectorAll("#btnVocabPrev").forEach((btn) => {
+        btn.onclick = () => {
+          state.vocabPage -= 1;
+          renderVocab();
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        };
+      });
+      el.querySelectorAll("#btnVocabNext").forEach((btn) => {
+        btn.onclick = () => {
+          state.vocabPage += 1;
+          renderVocab();
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        };
+      });
 
       el.querySelectorAll(".vocab-card").forEach((card) => {
         card.onclick = () => {
@@ -649,6 +682,7 @@
       document.querySelectorAll(".vf").forEach((b) => {
         b.onclick = () => {
           state.vocabFilter = b.dataset.vf;
+          state.vocabPage = 1;
           renderVocab();
         };
       });
@@ -657,6 +691,7 @@
         if (input.value !== state.vocabQuery) input.value = state.vocabQuery;
         input.oninput = (e) => {
           state.vocabQuery = e.target.value;
+          state.vocabPage = 1;
           renderVocab();
         };
       }
