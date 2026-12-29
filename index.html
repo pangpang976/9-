@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="data:," />
   <title>9급 고용노동직 모의고사</title>
   <style>
     :root {
@@ -239,6 +240,8 @@
 
     const state = {
       view: "exam",
+      loadingExam: true,
+      lastError: "",
       rounds: [],
       selectedRound: "",
       records: {},
@@ -359,11 +362,18 @@
     }
 
     async function loadInitialData(force) {
+      state.loadingExam = true;
+      state.lastError = "";
+      renderAll();
+
       try {
         const res = await jsonpRequest({ action: "list", refresh: force ? "1" : "0" }, 35000);
         if (res && res.ok !== false) {
-          if (Array.isArray(res.questions)) state.rounds = res.questions;
-          if (Array.isArray(res.rounds)) {
+          if (Array.isArray(res.rounds) && res.rounds.length && res.rounds[0].questions) {
+            state.rounds = res.rounds;
+          } else if (Array.isArray(res.questions) && res.questions.length) {
+            state.rounds = res.questions;
+          } else if (Array.isArray(res.rounds) && res.rounds.length) {
             const qRes = await jsonpRequest({ action: "questions", refresh: force ? "1" : "0" }, 35000);
             if (qRes && Array.isArray(qRes.questions)) state.rounds = qRes.questions;
           }
@@ -374,8 +384,11 @@
           if (Array.isArray(res.vocab)) {
             applyVocabPayload(res);
           }
+        } else {
+          state.lastError = (res && res.error) || "서버 응답이 비어 있습니다.";
         }
       } catch (e) {
+        state.lastError = e && e.message ? e.message : String(e);
         const cached = localStorage.getItem("vocab_cache_v1");
         if (cached) {
           try {
@@ -387,6 +400,8 @@
             }
           } catch (_) {}
         }
+      } finally {
+        state.loadingExam = false;
       }
       renderAll();
     }
@@ -431,8 +446,15 @@
 
     function renderExam() {
       const el = document.getElementById("viewExam");
+      if (state.loadingExam && !state.rounds.length) {
+        el.innerHTML = '<div class="card">회차 목록을 불러오는 중입니다...</div>';
+        return;
+      }
       if (!state.rounds.length) {
-        el.innerHTML = '<div class="card">불러온 회차가 없습니다. 상단의 <b>불러오기</b>를 눌러 주세요.</div>';
+        const msg = state.lastError
+          ? `불러오기 실패: ${escapeAttr(state.lastError)}`
+          : "불러온 회차가 없습니다. 상단의 <b>불러오기</b>를 눌러 주세요.";
+        el.innerHTML = `<div class="card">${msg}</div>`;
         return;
       }
       const roundObj = state.rounds.find((r) => r.round === state.selectedRound) || state.rounds[0];
@@ -542,12 +564,12 @@
           <button type="button" class="vf ${state.vocabFilter === "all" ? "active" : ""}" data-vf="all">전체</button>
           <button type="button" class="vf ${state.vocabFilter === "known" ? "active" : ""}" data-vf="known">알아요</button>
           <button type="button" class="vf ${state.vocabFilter === "unknown" ? "active" : ""}" data-vf="unknown">몰라요</button>
-          <input id="vocabSearch" type="text" placeholder="단어·뜻 검색" value="${escapeAttr(state.vocabQuery)}" />
+          <input id="vocabSearch" type="text" placeholder="단어·뜻 검색" />
           <button id="btnReloadVocab" type="button">단어 새로고침</button>
         </div>`;
 
       if (state.vocabError) {
-        el.innerHTML = `${filterBtns}<div class="error-box">단어장 불러오기 실패: ${state.vocabError}</div>`;
+        el.innerHTML = `${filterBtns}<div class="error-box">단어장 불러오기 실패: ${escapeAttr(state.vocabError)}</div>`;
         bindVocabToolbar();
         return;
       }
@@ -628,6 +650,7 @@
       });
       const input = document.getElementById("vocabSearch");
       if (input) {
+        if (input.value !== state.vocabQuery) input.value = state.vocabQuery;
         input.oninput = (e) => {
           state.vocabQuery = e.target.value;
           renderVocab();
