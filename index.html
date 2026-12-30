@@ -366,6 +366,23 @@
       });
     }
 
+    function formatPassageHtml(q) {
+      const raw = String((q && q.passage) || "");
+      if (!raw) return "";
+      if (/<u>[\s\S]*<\/u>/i.test(raw)) return raw;
+
+      const target = String((q && (q.underline || q.target)) || "").trim();
+      if (target && raw.includes(target)) {
+        return raw.replace(target, `<u>${target}</u>`);
+      }
+
+      if (/밑줄/.test(String((q && q.stem) || "")) && raw.includes("through thick and thin")) {
+        return raw.replace("through thick and thin", "<u>through thick and thin</u>");
+      }
+
+      return raw;
+    }
+
     function jsonpRequest(params, timeoutMs) {
       timeoutMs = timeoutMs || 35000;
       return new Promise((resolve, reject) => {
@@ -701,7 +718,7 @@
         return `
           <div class="card">
             <div><span class="badge">${q.subject || ""}</span><b>${q.id || idx + 1}번.</b> ${q.stem || ""}</div>
-            ${q.passage ? `<div class="explanation-box" style="white-space:pre-line;">${q.passage}</div>` : ""}
+            ${q.passage ? `<div class="explanation-box" style="white-space:pre-line;">${formatPassageHtml(q)}</div>` : ""}
             ${opts}
             ${expHtml}
           </div>`;
