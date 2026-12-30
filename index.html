@@ -368,12 +368,31 @@
     }
 
     function formatPassageHtml(q) {
-      const raw = String((q && q.passage) || "");
+      let raw = String((q && q.passage) || "");
       if (!raw) return "";
       if (/<u>[\s\S]*<\/u>/i.test(raw)) return raw;
+      if (/__[^_]+__/.test(raw)) {
+        return raw.replace(/__([^_]+)__/g, '<span class="ul-mark">$1</span>');
+      }
+
       const target = String((q && (q.underline || q.target)) || "").trim();
       if (target && raw.includes(target)) {
         return raw.replace(target, `<span class="ul-mark">${target}</span>`);
+      }
+
+      if (/밑줄/.test(String((q && q.stem) || ""))) {
+        const phrases = [
+          "through thick and thin",
+          "compulsory",
+          "a far cry from",
+          "in no time",
+          "from time to time"
+        ];
+        for (let i = 0; i < phrases.length; i++) {
+          if (raw.includes(phrases[i])) {
+            return raw.replace(phrases[i], `<span class="ul-mark">${phrases[i]}</span>`);
+          }
+        }
       }
       return raw;
     }
@@ -550,7 +569,7 @@
         method: "POST",
         mode: "no-cors",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify({ action: "saveRecord", round: record.round, record })
+        body: JSON.stringify({ action: "saveRoundRecord", round: record.round, record })
       })
         .then(() => {
           const t = new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
@@ -580,7 +599,7 @@
             method: "POST",
             mode: "no-cors",
             headers: { "Content-Type": "text/plain;charset=utf-8" },
-            body: JSON.stringify({ action: "saveRecord", round: rec.round, record: rec })
+            body: JSON.stringify({ action: "saveRoundRecord", round: rec.round, record: rec })
           }));
         }
         tasks.push(fetch(API_URL, {
