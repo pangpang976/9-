@@ -18,6 +18,8 @@
       --ok-bg: #eaf7f0;
       --bad: #b42318;
       --bad-bg: #fef3f2;
+      --warn: #b54708;
+      --warn-bg: #fffaeb;
     }
     * { box-sizing: border-box; }
     body {
@@ -98,11 +100,16 @@
       color: var(--text);
     }
     input[type="text"] { flex: 1; min-width: 180px; }
-    .option-btn {
-      display: block;
-      width: 100%;
-      text-align: left;
+    .option-row {
+      display: flex;
+      align-items: stretch;
+      gap: 6px;
       margin-top: 8px;
+    }
+    .option-btn {
+      flex: 1;
+      display: block;
+      text-align: left;
       padding: 12px 14px;
     }
     .option-btn.selected {
@@ -119,6 +126,30 @@
       border-color: var(--bad);
       background: var(--bad-bg);
       color: var(--bad);
+    }
+    .option-btn.marked-doubt {
+      box-shadow: inset 3px 0 0 var(--warn);
+    }
+    .option-btn.marked-cross {
+      opacity: 0.72;
+      text-decoration: line-through;
+    }
+    .opt-mark-btn {
+      min-width: 40px;
+      padding: 0 10px;
+      font-size: 14px;
+      font-weight: 800;
+      border-radius: 10px;
+    }
+    .opt-mark-btn.doubt.active {
+      background: var(--warn-bg);
+      color: var(--warn);
+      border-color: var(--warn);
+    }
+    .opt-mark-btn.cross.active {
+      background: var(--bad-bg);
+      color: var(--bad);
+      border-color: var(--bad);
     }
     .explanation-box {
       margin-top: 12px;
@@ -310,6 +341,7 @@
       return Object.assign({}, r, {
         answers: merged,
         ans: merged,
+        optMarks: Object.assign({}, r.optMarks || {}),
         graded: Boolean(r.graded)
       });
     }
@@ -471,7 +503,7 @@
     }
 
     function getRoundRecord(roundKey) {
-      state.records[roundKey] = normalizeRecord(state.records[roundKey] || { round: roundKey, answers: {}, graded: false });
+      state.records[roundKey] = normalizeRecord(state.records[roundKey] || { round: roundKey, answers: {}, optMarks: {}, graded: false });
       return state.records[roundKey];
     }
 
@@ -481,8 +513,20 @@
         method: "POST",
         mode: "no-cors",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify({ action: "saveRecord", record })
+        body: JSON.stringify({ action: "saveRecord", round: record.round, record })
       }).catch(() => {});
+    }
+
+    function toggleOptMark(rec, qKey, oIdx, markType) {
+      if (!rec.optMarks || typeof rec.optMarks !== "object") rec.optMarks = {};
+      const qMarks = Object.assign({}, rec.optMarks[qKey] || {});
+      const cur = qMarks[oIdx];
+      if (cur === markType) delete qMarks[oIdx];
+      else qMarks[oIdx] = markType;
+      rec.optMarks[qKey] = qMarks;
+      rec.updatedAt = new Date().toISOString();
+      saveRecordToServer(rec);
+      renderExam();
     }
 
     function getVocabKey(item, idx) {
@@ -547,7 +591,9 @@
         const qKey = String(q.id || idx + 1);
         const picked = rec.answers[qKey];
         const isGraded = Boolean(rec.graded);
+        const qMarks = (rec.optMarks && rec.optMarks[qKey]) || {};
         const rawOpts = Array.isArray(q.options) ? q.options : [];
+
         const opts = rawOpts.map((opt, oIdx) => {
           let cls = "option-btn";
           if (!isGraded && picked === oIdx) cls += " selected";
@@ -555,8 +601,17 @@
             if (oIdx === Number(q.answer)) cls += " correct";
             else if (picked === oIdx) cls += " wrong";
           }
+          const mark = qMarks[oIdx];
+          if (mark === "doubt") cls += " marked-doubt";
+          if (mark === "cross") cls += " marked-cross";
+
           const cleanOpt = String(opt || "").replace(/^[1-4]\.\s*/, "");
-          return `<button type="button" class="${cls}" data-qkey="${escapeAttr(qKey)}" data-oidx="${oIdx}" ${isGraded ? "disabled" : ""}>${oIdx + 1}. ${cleanOpt}</button>`;
+          return `
+            <div class="option-row">
+              <button type="button" class="${cls}" data-qkey="${escapeAttr(qKey)}" data-oidx="${oIdx}" ${isGraded ? "disabled" : ""}>${oIdx + 1}. ${cleanOpt}</button>
+              <button type="button" class="opt-mark-btn doubt ${mark === "doubt" ? "active" : ""}" title="헷갈리는 선지" data-qkey="${escapeAttr(qKey)}" data-oidx="${oIdx}" data-mark="doubt">?</button>
+              <button type="button" class="opt-mark-btn cross ${mark === "cross" ? "active" : ""}" title="제외/모르는 선지" data-qkey="${escapeAttr(qKey)}" data-oidx="${oIdx}" data-mark="cross">×</button>
+            </div>`;
         }).join("");
 
         const expHtml = isGraded ? `
@@ -635,6 +690,12 @@
           rec.updatedAt = new Date().toISOString();
           saveRecordToServer(rec);
           renderExam();
+        };
+      });
+      el.querySelectorAll(".opt-mark-btn").forEach((btn) => {
+        btn.onclick = (e) => {
+          e.stopPropagation();
+          toggleOptMark(rec, btn.dataset.qkey, Number(btn.dataset.oidx), btn.dataset.mark);
         };
       });
       const gradeBtn = document.getElementById("btnGrade");
