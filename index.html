@@ -134,9 +134,7 @@
       text-align: center;
       padding: 22px 18px;
     }
-    .vocab-card:hover {
-      border-color: var(--navy);
-    }
+    .vocab-card:hover { border-color: var(--navy); }
     .vocab-top {
       display: flex;
       flex-direction: column;
@@ -174,14 +172,8 @@
       background: #eef2f8;
       color: var(--muted);
     }
-    .vocab-status-pill.known {
-      background: var(--ok-bg);
-      color: var(--ok);
-    }
-    .vocab-status-pill.unknown {
-      background: var(--bad-bg);
-      color: var(--bad);
-    }
+    .vocab-status-pill.known { background: var(--ok-bg); color: var(--ok); }
+    .vocab-status-pill.unknown { background: var(--bad-bg); color: var(--bad); }
     .vocab-meaning {
       display: none;
       width: 100%;
@@ -193,9 +185,7 @@
       color: var(--text);
       text-align: center;
     }
-    .vocab-card.is-open .vocab-meaning {
-      display: block;
-    }
+    .vocab-card.is-open .vocab-meaning { display: block; }
     .vocab-example {
       margin-top: 6px;
       font-size: 14px;
@@ -288,6 +278,9 @@
       rounds: [],
       selectedRound: "",
       records: {},
+      singleMode: true,
+      questionIndex: 0,
+      wrongOnly: false,
       vocab: [],
       vocabState: {},
       vocabLoaded: false,
@@ -306,6 +299,16 @@
         .replace(/"/g, AMP + "quot;")
         .replace(/</g, AMP + "lt;")
         .replace(/>/g, AMP + "gt;");
+    }
+
+    function normalizeRecord(rec) {
+      const r = (rec && typeof rec === "object") ? rec : {};
+      const merged = Object.assign({}, r.answers || {}, r.ans || {});
+      return Object.assign({}, r, {
+        answers: merged,
+        ans: merged,
+        graded: Boolean(r.graded)
+      });
     }
 
     function jsonpRequest(params, timeoutMs) {
@@ -424,7 +427,18 @@
             const qRes = await jsonpRequest({ action: "questions", refresh: force ? "1" : "0" }, 35000);
             if (qRes && Array.isArray(qRes.questions)) state.rounds = qRes.questions;
           }
-          if (res.records && typeof res.records === "object") state.records = res.records;
+          if (res.records && typeof res.records === "object") {
+            const nextRecs = {};
+            Object.keys(res.records).forEach((k) => {
+              nextRecs[k] = normalizeRecord(res.records[k]);
+            });
+            state.records = nextRecs;
+          }
+          state.rounds.forEach((r) => {
+            if (r && r.round && r.userRecord && typeof r.userRecord === "object") {
+              state.records[r.round] = normalizeRecord(Object.assign({}, state.records[r.round], r.userRecord));
+            }
+          });
           if (!state.selectedRound && state.rounds.length) {
             state.selectedRound = state.rounds[0].round || "";
           }
@@ -454,9 +468,7 @@
     }
 
     function getRoundRecord(roundKey) {
-      if (!state.records[roundKey]) {
-        state.records[roundKey] = { round: roundKey, answers: {}, graded: false };
-      }
+      state.records[roundKey] = normalizeRecord(state.records[roundKey] || { round: roundKey, answers: {}, graded: false });
       return state.records[roundKey];
     }
 
@@ -511,7 +523,23 @@
         .map((r) => `<option value="${escapeAttr(r.round)}" ${r.round === roundObj.round ? "selected" : ""}>${escapeAttr(r.title || r.round)}</option>`)
         .join("");
 
-      const questionsHtml = (roundObj.questions || []).map((q, idx) => {
+      const allQuestions = (roundObj.questions || []).map((q, idx) => ({ q, idx }));
+      const filteredQuestions = state.wrongOnly
+        ? allQuestions.filter(({ q, idx }) => {
+            const qKey = String(q.id || idx + 1);
+            return rec.graded && rec.answers[qKey] !== Number(q.answer);
+          })
+        : allQuestions;
+
+      if (state.questionIndex >= filteredQuestions.length) {
+        state.questionIndex = Math.max(0, filteredQuestions.length - 1);
+      }
+
+      const visibleQuestions = state.singleMode
+        ? filteredQuestions.slice(state.questionIndex, state.questionIndex + 1)
+        : filteredQuestions;
+
+      const questionsHtml = visibleQuestions.length ? visibleQuestions.map(({ q, idx }) => {
         const qKey = String(q.id || idx + 1);
         const picked = rec.answers[qKey];
         const isGraded = Boolean(rec.graded);
@@ -540,24 +568,61 @@
             ${opts}
             ${expHtml}
           </div>`;
-      }).join("");
+      }).join("") : '<div class="card">표시할 문항이 없습니다. (채점 후 오답만 보기를 확인해 보세요.)</div>';
+
+      const navHtml = state.singleMode && filteredQuestions.length ? `
+        <div class="toolbar" style="justify-content:space-between;">
+          <button type="button" id="btnPrevQ" ${state.questionIndex <= 0 ? "disabled" : ""}>이전 문제</button>
+          <span class="vocab-hint">${state.questionIndex + 1} / ${filteredQuestions.length}</span>
+          <button type="button" id="btnNextQ" ${state.questionIndex >= filteredQuestions.length - 1 ? "disabled" : ""}>다음 문제</button>
+        </div>` : "";
 
       el.innerHTML = `
         <div class="toolbar">
           <select id="roundSelect">${optionsHtml}</select>
+          <button id="btnToggleSingle" type="button" class="${state.singleMode ? "active" : ""}">${state.singleMode ? "한 문제씩" : "전체보기"}</button>
+          <button id="btnWrongOnly" type="button" class="${state.wrongOnly ? "active" : ""}">오답만 보기</button>
           <button id="btnGrade" class="primary" type="button" ${rec.graded ? "disabled" : ""}>${rec.graded ? "채점 완료" : "채점하기"}</button>
         </div>
+        ${navHtml}
         ${questionsHtml}
+        ${navHtml}
       `;
 
       document.getElementById("roundSelect").onchange = (e) => {
         state.selectedRound = e.target.value;
+        state.questionIndex = 0;
+        state.wrongOnly = false;
         renderExam();
       };
+      document.getElementById("btnToggleSingle").onclick = () => {
+        state.singleMode = !state.singleMode;
+        renderExam();
+      };
+      document.getElementById("btnWrongOnly").onclick = () => {
+        state.wrongOnly = !state.wrongOnly;
+        state.questionIndex = 0;
+        renderExam();
+      };
+      el.querySelectorAll("#btnPrevQ").forEach((btn) => {
+        btn.onclick = () => {
+          state.questionIndex = Math.max(0, state.questionIndex - 1);
+          renderExam();
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        };
+      });
+      el.querySelectorAll("#btnNextQ").forEach((btn) => {
+        btn.onclick = () => {
+          state.questionIndex = Math.min(filteredQuestions.length - 1, state.questionIndex + 1);
+          renderExam();
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        };
+      });
       el.querySelectorAll(".option-btn").forEach((btn) => {
         btn.onclick = () => {
           if (rec.graded) return;
           rec.answers[btn.dataset.qkey] = Number(btn.dataset.oidx);
+          rec.ans = rec.answers;
           rec.updatedAt = new Date().toISOString();
           saveRecordToServer(rec);
           renderExam();
@@ -580,9 +645,10 @@
       state.rounds.forEach((r) => {
         const rec = state.records[r.round];
         if (!rec || !rec.graded) return;
+        const normRec = normalizeRecord(rec);
         (r.questions || []).forEach((q, idx) => {
           const qKey = String(q.id || idx + 1);
-          if (rec.answers[qKey] !== Number(q.answer)) {
+          if (normRec.answers[qKey] !== Number(q.answer)) {
             items.push({ round: r.round, q });
           }
         });
@@ -631,7 +697,6 @@
       const filtered = state.vocab.filter((item, idx) => {
         const key = getVocabKey(item, idx);
         const st = state.vocabState[key];
-        if (state.vocabFilter === "all" && (st === "known" || st === "unknown")) return false;
         if (state.vocabFilter === "known" && st !== "known") return false;
         if (state.vocabFilter === "unknown" && st !== "unknown") return false;
         if (!q) return true;
@@ -656,10 +721,6 @@
             <button type="button" id="btnVocabNext" ${state.vocabPage >= totalPages ? "disabled" : ""}>다음 50개</button>
           </div>
         </div>` : "";
-
-      const emptyMsg = state.vocabFilter === "all"
-        ? "미분류 단어가 없습니다. '알아요' 또는 '몰라요' 탭에서 확인해 보세요."
-        : "조건에 맞는 단어가 없습니다.";
 
       const cardsHtml = pageItems.length ? pageItems.map((item, i) => {
         const idx = startIdx + i;
@@ -695,7 +756,7 @@
               <button type="button" class="v-unknown ${st === "unknown" ? "is-selected-unknown" : ""}" data-vkey="${escapeAttr(key)}">몰라요</button>
             </div>
           </div>`;
-      }).join("") : `<div class="card">${emptyMsg}</div>`;
+      }).join("") : '<div class="card">조건에 맞는 단어가 없습니다.</div>';
 
       el.innerHTML = `${filterBtns}${pagerHtml}${cardsHtml}${pagerHtml}`;
       bindVocabToolbar();
