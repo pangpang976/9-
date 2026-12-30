@@ -159,6 +159,11 @@
       border: 1px solid var(--border);
       font-size: 14.5px;
     }
+    .explanation-box u {
+      text-decoration: underline;
+      text-underline-offset: 3px;
+      font-weight: 600;
+    }
     .vocab-card {
       cursor: pointer;
       transition: border-color 0.15s ease, box-shadow 0.15s ease;
@@ -767,6 +772,7 @@
       const filtered = state.vocab.filter((item, idx) => {
         const key = getVocabKey(item, idx);
         const st = state.vocabState[key];
+        if (state.vocabFilter === "all" && (st === "known" || st === "unknown")) return false;
         if (state.vocabFilter === "known" && st !== "known") return false;
         if (state.vocabFilter === "unknown" && st !== "unknown") return false;
         if (!q) return true;
