@@ -167,7 +167,8 @@
       border: 1px solid var(--border);
       font-size: 14.5px;
     }
-    .explanation-box u {
+    .explanation-box u,
+    .explanation-box .ul-mark {
       text-decoration: underline;
       text-underline-offset: 3px;
       font-weight: 600;
@@ -370,16 +371,10 @@
       const raw = String((q && q.passage) || "");
       if (!raw) return "";
       if (/<u>[\s\S]*<\/u>/i.test(raw)) return raw;
-
       const target = String((q && (q.underline || q.target)) || "").trim();
       if (target && raw.includes(target)) {
-        return raw.replace(target, `<u>${target}</u>`);
+        return raw.replace(target, `<span class="ul-mark">${target}</span>`);
       }
-
-      if (/밑줄/.test(String((q && q.stem) || "")) && raw.includes("through thick and thin")) {
-        return raw.replace("through thick and thin", "<u>through thick and thin</u>");
-      }
-
       return raw;
     }
 
