@@ -90,6 +90,11 @@
       color: #fff;
       border-color: var(--navy);
     }
+    button.btn-sm {
+      padding: 5px 10px;
+      font-size: 13px;
+      border-radius: 8px;
+    }
     button:disabled { opacity: 0.55; cursor: not-allowed; }
     .card {
       background: var(--card);
@@ -97,6 +102,17 @@
       border-radius: 12px;
       padding: 16px;
       margin-bottom: 12px;
+    }
+    .review-card-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .review-card-title {
+      flex: 1;
+      min-width: 200px;
     }
     .score-summary {
       background: #f0f5ff;
@@ -165,6 +181,10 @@
       text-align: left;
       padding: 12px 14px;
     }
+    .option-btn:disabled {
+      opacity: 1;
+      cursor: default;
+    }
     .option-btn.selected {
       border-color: var(--navy);
       background: #eef3fc;
@@ -183,7 +203,8 @@
     .option-btn.marked-doubt {
       box-shadow: inset 3px 0 0 var(--warn);
     }
-    .option-btn.marked-cross {
+    .option-btn.marked-cross,
+    .option-btn.marked-cross:disabled {
       opacity: 0.72;
       text-decoration: line-through;
     }
@@ -441,6 +462,7 @@
       reviewTab: "wrong",
       reviewMarkFilter: "all",
       reviewRound: "all",
+      reviewExpanded: {},
       vocab: [],
       vocabState: {},
       vocabLoaded: false,
@@ -553,8 +575,9 @@
       let raw = String((q && q.passage) || "");
       if (!raw) return "";
       if (!/<u>[\s\S]*<\/u>/i.test(raw)) {
-        if (/__[^_\n]+__/.test(raw)) {
-          raw = raw.replace(/__([^_\n]+)__/g, "<u>$1</u>");
+        const mdUnderlineRe = /(^|[^_])__([^_\s](?:[^_\n]*[^_\s])?)__(?!_)/g;
+        if (mdUnderlineRe.test(raw)) {
+          raw = raw.replace(/(^|[^_])__([^_\s](?:[^_\n]*[^_\s])?)__(?!_)/g, "$1<u>$2</u>");
         } else {
           const target = String((q && (q.underline || q.target)) || "").trim();
           if (target && raw.includes(target)) {
@@ -751,6 +774,22 @@
               nextRecs[rk] = pickNewerRecord(nextRecs[rk], norm);
             }
           });
+          if (!force) {
+            const cachedRecs = localStorage.getItem("exam_records_cache_v1");
+            if (cachedRecs) {
+              try {
+                const parsedRecs = JSON.parse(cachedRecs);
+                if (parsedRecs && typeof parsedRecs === "object") {
+                  Object.keys(parsedRecs).forEach((k) => {
+                    const rk = roundKeyOf(k);
+                    const norm = normalizeRecord(parsedRecs[k]);
+                    norm.round = rk;
+                    nextRecs[rk] = pickNewerRecord(nextRecs[rk], norm);
+                  });
+                }
+              } catch (_) {}
+            }
+          }
           state.records = nextRecs;
 
           if (!state.selectedRound && state.rounds.length) {
@@ -1114,6 +1153,7 @@
 
           if (isWrong || hasMark) {
             allEntries.push({
+              cardKey: rk + "::" + qKey,
               roundKey: rk,
               roundLabel: r.round || rk,
               q,
@@ -1170,10 +1210,25 @@
           ${markFilterHtml}
         </div>`;
 
-      const cardsHtml = filtered.length ? filtered.map(({ roundLabel, q, idx, picked, isGraded, isWrong, qMarks, hasDoubt, hasCross }) => {
+      const cardsHtml = filtered.length ? filtered.map(({ cardKey, roundLabel, q, idx, picked, isGraded, isWrong, qMarks, hasDoubt, hasCross }) => {
         const rawOpts = Array.isArray(q.options) ? q.options : [];
+        const isMarkedMode = state.reviewTab === "marked";
+        const isExpanded = Boolean(state.reviewExpanded[cardKey]);
+        const onlyMarkedOpts = isMarkedMode && !isExpanded;
+
+        const matchesMark = (m) => {
+          if (!m) return false;
+          if (state.reviewMarkFilter === "doubt") return m === "doubt";
+          if (state.reviewMarkFilter === "cross") return m === "cross";
+          return m === "doubt" || m === "cross";
+        };
+
+        const displayedIndices = [];
         const optsHtml = rawOpts.map((opt, oIdx) => {
           const mark = normalizeMarkValue(qMarks[oIdx]);
+          if (onlyMarkedOpts && !matchesMark(mark)) return "";
+          displayedIndices.push(oIdx);
+
           let cls = "review-opt";
           if (isGraded) {
             if (oIdx === Number(q.answer)) cls += " correct";
@@ -1194,11 +1249,23 @@
           return `<div class="${cls}"><span class="review-opt-text">${oIdx + 1}. ${cleanOpt}</span><span>${chips.join("")}</span></div>`;
         }).join("");
 
+        const rawExps = Array.isArray(q.explanations) ? q.explanations : [];
+        let shownExps = rawExps;
+        if (onlyMarkedOpts && displayedIndices.length) {
+          const matchedExps = displayedIndices.map((oIdx) => {
+            const prefix = String(oIdx + 1) + ".";
+            const byPrefix = rawExps.find((ex) => String(ex || "").trim().startsWith(prefix));
+            if (byPrefix) return byPrefix;
+            return rawExps[oIdx] || null;
+          }).filter(Boolean);
+          if (matchedExps.length) shownExps = matchedExps;
+        }
+
         const expHtml = isGraded ? `
           <div class="explanation-box">
             <div><span class="badge">${escapeAttr(q.source || "기출/모의")}</span><b>핵심 개념:</b> ${formatSafeRichHtml(q.concept || "")}</div>
             <ul style="margin:6px 0 0;padding-left:18px;">
-              ${(q.explanations || []).map((ex) => `<li>${formatSafeRichHtml(ex)}</li>`).join("")}
+              ${shownExps.map((ex) => `<li>${formatSafeRichHtml(ex)}</li>`).join("")}
             </ul>
           </div>` : '<div class="vocab-hint" style="margin-top:8px;">아직 채점하지 않은 회차입니다. 채점 후 정답과 해설이 표시됩니다.</div>';
 
@@ -1210,9 +1277,17 @@
           hasCross ? '<span class="badge bad">× 소거</span>' : ""
         ].join("");
 
+        const expandBtnHtml = isMarkedMode ? `
+          <button type="button" class="btn-sm btn-toggle-review-expand" data-ckey="${escapeAttr(cardKey)}">
+            ${isExpanded ? "표시한 선지만 보기" : `전체 선지 보기 (${rawOpts.length}개)`}
+          </button>` : "";
+
         return `
           <div class="card">
-            <div>${headerBadges}<b>${q.id || idx + 1}번.</b> ${formatSafeRichHtml(q.stem || "")}</div>
+            <div class="review-card-head">
+              <div class="review-card-title">${headerBadges}<b>${q.id || idx + 1}번.</b> ${formatSafeRichHtml(q.stem || "")}</div>
+              ${expandBtnHtml}
+            </div>
             ${q.passage ? `<div class="explanation-box" style="white-space:pre-line;">${formatPassageHtml(q)}</div>` : ""}
             <div style="margin-top:8px;">${optsHtml}</div>
             ${expHtml}
@@ -1231,6 +1306,13 @@
       el.querySelectorAll("button[data-rmark]").forEach((btn) => {
         btn.onclick = () => {
           state.reviewMarkFilter = btn.dataset.rmark;
+          renderReview();
+        };
+      });
+      el.querySelectorAll(".btn-toggle-review-expand").forEach((btn) => {
+        btn.onclick = () => {
+          const ck = btn.dataset.ckey;
+          state.reviewExpanded[ck] = !state.reviewExpanded[ck];
           renderReview();
         };
       });
