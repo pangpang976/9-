@@ -48,7 +48,15 @@
     .header-actions {
       display: flex;
       flex-wrap: wrap;
+      align-items: center;
       gap: 8px;
+    }
+    .save-status {
+      font-size: 12.5px;
+      color: #dce6f8;
+      padding: 4px 8px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.12);
     }
     main {
       max-width: 960px;
@@ -281,7 +289,9 @@
   <header>
     <h1>9급 고용노동직 모의고사</h1>
     <div class="header-actions">
+      <span id="saveStatus" class="save-status">로컬·서버 동기화 대기</span>
       <button id="btnSyncAll" type="button">불러오기</button>
+      <button id="btnSaveServer" type="button">서버 저장</button>
       <button id="btnToggleRegister" type="button">+ 회차등록</button>
     </div>
   </header>
@@ -330,6 +340,11 @@
       vocabPage: 1,
       vocabPageSize: 50
     };
+
+    function setSaveStatus(text) {
+      const el = document.getElementById("saveStatus");
+      if (el) el.textContent = text;
+    }
 
     function escapeAttr(str) {
       const AMP = String.fromCharCode(38);
@@ -485,11 +500,14 @@
           if (Array.isArray(res.vocab)) {
             applyVocabPayload(res);
           }
+          setSaveStatus("불러오기 완료");
         } else {
           state.lastError = (res && res.error) || "서버 응답이 비어 있습니다.";
+          setSaveStatus("불러오기 실패");
         }
       } catch (e) {
         state.lastError = e && e.message ? e.message : String(e);
+        setSaveStatus("오프라인·캐시 모드");
         const cached = localStorage.getItem("vocab_cache_v1");
         if (cached) {
           try {
@@ -513,13 +531,60 @@
     }
 
     function saveRecordToServer(record) {
-      if (!API_URL) return;
-      fetch(API_URL, {
+      localStorage.setItem("exam_records_cache_v1", JSON.stringify(state.records));
+      if (!API_URL) return Promise.resolve();
+      setSaveStatus("서버 저장 중...");
+      return fetch(API_URL, {
         method: "POST",
         mode: "no-cors",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
         body: JSON.stringify({ action: "saveRecord", round: record.round, record })
-      }).catch(() => {});
+      })
+        .then(() => {
+          const t = new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+          setSaveStatus("저장됨 " + t);
+        })
+        .catch(() => {
+          setSaveStatus("서버 저장 실패(로컬 보관)");
+        });
+    }
+
+    async function saveAllToServerManual() {
+      const btn = document.getElementById("btnSaveServer");
+      if (btn) btn.disabled = true;
+      try {
+        localStorage.setItem("exam_records_cache_v1", JSON.stringify(state.records));
+        localStorage.setItem("vocab_cache_v1", JSON.stringify({
+          vocab: state.vocab,
+          vocabState: state.vocabState
+        }));
+        const currentRoundKey = state.selectedRound || (state.rounds[0] && state.rounds[0].round) || "";
+        const rec = currentRoundKey ? getRoundRecord(currentRoundKey) : null;
+        setSaveStatus("서버 저장 중...");
+
+        const tasks = [];
+        if (rec) {
+          tasks.push(fetch(API_URL, {
+            method: "POST",
+            mode: "no-cors",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify({ action: "saveRecord", round: rec.round, record: rec })
+          }));
+        }
+        tasks.push(fetch(API_URL, {
+          method: "POST",
+          mode: "no-cors",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({ action: "saveVocabState", vocab: state.vocabState })
+        }));
+        await Promise.all(tasks);
+        const t = new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+        setSaveStatus("서버 저장 완료 " + t);
+      } catch (e) {
+        setSaveStatus("서버 저장 실패(로컬 보관)");
+      } finally {
+        if (btn) btn.disabled = false;
+      }
     }
 
     function toggleOptMark(rec, qKey, oIdx, markType) {
@@ -545,12 +610,18 @@
         vocabState: state.vocabState
       }));
       if (API_URL) {
+        setSaveStatus("단어 상태 저장 중...");
         fetch(API_URL, {
           method: "POST",
           mode: "no-cors",
           headers: { "Content-Type": "text/plain;charset=utf-8" },
           body: JSON.stringify({ action: "saveVocabState", vocab: state.vocabState })
-        }).catch(() => {});
+        })
+          .then(() => {
+            const t = new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+            setSaveStatus("저장됨 " + t);
+          })
+          .catch(() => setSaveStatus("단어 저장 실패(로컬 보관)"));
       }
       renderVocab();
     }
@@ -798,6 +869,10 @@
           </div>
         </div>` : "";
 
+      const emptyMsg = state.vocabFilter === "all"
+        ? "미분류 단어가 없습니다. '알아요' 또는 '몰라요' 탭에서 확인해 보세요."
+        : "조건에 맞는 단어가 없습니다.";
+
       const cardsHtml = pageItems.length ? pageItems.map((item, i) => {
         const idx = startIdx + i;
         const key = getVocabKey(item, idx);
@@ -832,7 +907,7 @@
               <button type="button" class="v-unknown ${st === "unknown" ? "is-selected-unknown" : ""}" data-vkey="${escapeAttr(key)}">몰라요</button>
             </div>
           </div>`;
-      }).join("") : '<div class="card">조건에 맞는 단어가 없습니다.</div>';
+      }).join("") : `<div class="card">${emptyMsg}</div>`;
 
       el.innerHTML = `${filterBtns}${pagerHtml}${cardsHtml}${pagerHtml}`;
       bindVocabToolbar();
@@ -916,6 +991,7 @@
       loadVocabFromServer(false);
     };
     document.getElementById("btnSyncAll").onclick = () => loadInitialData(true);
+    document.getElementById("btnSaveServer").onclick = () => saveAllToServerManual();
     document.getElementById("btnToggleRegister").onclick = () => {
       document.getElementById("registerPanel").classList.toggle("hidden");
     };
