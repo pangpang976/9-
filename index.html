@@ -106,16 +106,19 @@
       padding: 12px 14px;
     }
     .option-btn.selected {
-      border-color: var(--navy);
-      background: #eef3fc;
+      border-color: #d99b00;
+      background: #fff8db;
+      color: #5c4100;
     }
     .option-btn.correct {
       border-color: var(--ok);
       background: var(--ok-bg);
+      color: var(--ok);
     }
     .option-btn.wrong {
       border-color: var(--bad);
       background: var(--bad-bg);
+      color: var(--bad);
     }
     .explanation-box {
       margin-top: 12px;
@@ -543,25 +546,16 @@
         const qKey = String(q.id || idx + 1);
         const picked = rec.answers[qKey];
         const isGraded = Boolean(rec.graded);
-const rawOpts = Array.isArray(q.options) ? q.options : [];
+        const rawOpts = Array.isArray(q.options) ? q.options : [];
         const opts = rawOpts.map((opt, oIdx) => {
           let cls = "option-btn";
-          let tag = "";
-          if (!isGraded && picked === oIdx) {
-            cls += " selected";
-            tag = " [선택]";
-          }
+          if (!isGraded && picked === oIdx) cls += " selected";
           if (isGraded) {
-            if (oIdx === Number(q.answer)) {
-              cls += " correct";
-              tag = " [정답]";
-            } else if (picked === oIdx) {
-              cls += " wrong";
-              tag = " [오답]";
-            }
+            if (oIdx === Number(q.answer)) cls += " correct";
+            else if (picked === oIdx) cls += " wrong";
           }
           const cleanOpt = String(opt || "").replace(/^[1-4]\.\s*/, "");
-          return `<button type="button" class="${cls}" data-qkey="${escapeAttr(qKey)}" data-oidx="${oIdx}" ${isGraded ? "disabled" : ""}>${oIdx + 1}. ${cleanOpt}${tag}</button>`;
+          return `<button type="button" class="${cls}" data-qkey="${escapeAttr(qKey)}" data-oidx="${oIdx}" ${isGraded ? "disabled" : ""}>${oIdx + 1}. ${cleanOpt}</button>`;
         }).join("");
 
         const expHtml = isGraded ? `
@@ -733,6 +727,10 @@ const rawOpts = Array.isArray(q.options) ? q.options : [];
           </div>
         </div>` : "";
 
+      const emptyMsg = state.vocabFilter === "all"
+        ? "미분류 단어가 없습니다. '알아요' 또는 '몰라요' 탭에서 확인해 보세요."
+        : "조건에 맞는 단어가 없습니다.";
+
       const cardsHtml = pageItems.length ? pageItems.map((item, i) => {
         const idx = startIdx + i;
         const key = getVocabKey(item, idx);
@@ -767,7 +765,7 @@ const rawOpts = Array.isArray(q.options) ? q.options : [];
               <button type="button" class="v-unknown ${st === "unknown" ? "is-selected-unknown" : ""}" data-vkey="${escapeAttr(key)}">몰라요</button>
             </div>
           </div>`;
-      }).join("") : '<div class="card">조건에 맞는 단어가 없습니다.</div>';
+      }).join("") : `<div class="card">${emptyMsg}</div>`;
 
       el.innerHTML = `${filterBtns}${pagerHtml}${cardsHtml}${pagerHtml}`;
       bindVocabToolbar();
