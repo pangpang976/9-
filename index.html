@@ -543,14 +543,25 @@
         const qKey = String(q.id || idx + 1);
         const picked = rec.answers[qKey];
         const isGraded = Boolean(rec.graded);
-        const opts = (q.options || []).map((opt, oIdx) => {
+const rawOpts = Array.isArray(q.options) ? q.options : [];
+        const opts = rawOpts.map((opt, oIdx) => {
           let cls = "option-btn";
-          if (!isGraded && picked === oIdx) cls += " selected";
-          if (isGraded) {
-            if (oIdx === Number(q.answer)) cls += " correct";
-            else if (picked === oIdx) cls += " wrong";
+          let tag = "";
+          if (!isGraded && picked === oIdx) {
+            cls += " selected";
+            tag = " [선택]";
           }
-          return `<button type="button" class="${cls}" data-qkey="${escapeAttr(qKey)}" data-oidx="${oIdx}" ${isGraded ? "disabled" : ""}>${opt}</button>`;
+          if (isGraded) {
+            if (oIdx === Number(q.answer)) {
+              cls += " correct";
+              tag = " [정답]";
+            } else if (picked === oIdx) {
+              cls += " wrong";
+              tag = " [오답]";
+            }
+          }
+          const cleanOpt = String(opt || "").replace(/^[1-4]\.\s*/, "");
+          return `<button type="button" class="${cls}" data-qkey="${escapeAttr(qKey)}" data-oidx="${oIdx}" ${isGraded ? "disabled" : ""}>${oIdx + 1}. ${cleanOpt}${tag}</button>`;
         }).join("");
 
         const expHtml = isGraded ? `
