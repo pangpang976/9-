@@ -379,6 +379,16 @@
       color: var(--muted);
       font-weight: 400;
     }
+    .vocab-done-card {
+      text-align: center;
+      padding: 28px 18px;
+    }
+    .vocab-done-title {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--navy-dark);
+      margin-bottom: 8px;
+    }
     .badge {
       display: inline-block;
       font-size: 12px;
@@ -447,7 +457,8 @@
   </main>
 
   <script>
-    const API_URL = "https://script.google.com/macros/s/AKfycbz93NzNHQBJcVZaDh2AB_Js9fq4oEBip6Z_WaZ4ttefefrZIwToHPpJyg8ouesJW9nvew/exec";
+    // ※ 방금 정상 작동한 배포 URL이 다르다면 아래 API_URL만 본인 URL로 유지해 주세요.
+    const API_URL = "https://script.google.com/macros/s/AKfycbwR5g-hOkp5TC9xwIIDji-2jkPQPYEn5gRqBu8leUtcc2OKVJFOU2Mx2NTHHPfdmHbGiA/exec";
 
     const state = {
       view: "exam",
@@ -471,7 +482,9 @@
       vocabQuery: "",
       vocabRevealed: {},
       vocabPage: 1,
-      vocabPageSize: 50
+      vocabPageSize: 50,
+      vocabSingleMode: true,
+      vocabSingleIdx: 0
     };
 
     function setSaveStatus(text) {
@@ -690,6 +703,7 @@
         : (data.vocab && Array.isArray(data.vocab.words)) ? data.vocab.words : [];
       state.vocab = list;
       state.vocabPage = 1;
+      state.vocabSingleIdx = 0;
       state.vocabRevealed = {};
       if (data.vocabState && typeof data.vocabState === "object") {
         state.vocabState = Object.assign({}, state.vocabState, normalizeVocabState(data.vocabState));
@@ -919,14 +933,29 @@
       return String(item.id || item.word || item.term || idx);
     }
 
+    function isVocabSingleTab() {
+      return (state.vocabFilter === "known" || state.vocabFilter === "unknown") && state.vocabSingleMode;
+    }
+
     function setVocabStatus(key, status) {
+      const prevStatus = state.vocabState[key];
+      const singleModeActive = isVocabSingleTab();
+
       state.vocabState[key] = status;
-      delete state.vocabRevealed[key];
+      state.vocabRevealed = {};
+
+      if (singleModeActive) {
+        if (status === state.vocabFilter) {
+          state.vocabSingleIdx += 1;
+        }
+      }
+
       localStorage.setItem("vocab_cache_v1", JSON.stringify({
         vocab: state.vocab,
         vocabState: state.vocabState
       }));
-      if (API_URL) {
+
+      if (API_URL && prevStatus !== status) {
         setSaveStatus("단어 상태 저장 중...");
         fetch(API_URL, {
           method: "POST",
@@ -1327,6 +1356,73 @@
       }
     }
 
+    function buildVocabCardHtml(item, key) {
+      const st = state.vocabState[key];
+      const isOpen = Boolean(state.vocabRevealed[key]);
+      const word = escapeAttr(item.word || item.term || "");
+      const pos = escapeAttr(item.pos || item.partOfSpeech || item.category || "");
+      const meaning = escapeAttr(item.meaning || item.definition || "");
+      const example = escapeAttr(item.example || "");
+      const pillHtml = st === "known"
+        ? '<span class="vocab-status-pill known">알아요</span>'
+        : st === "unknown"
+          ? '<span class="vocab-status-pill unknown">몰라요</span>'
+          : "";
+
+      return `
+        <div class="card vocab-card ${isOpen ? "is-open" : ""}" data-vkey="${escapeAttr(key)}">
+          <div class="vocab-top">
+            <div class="vocab-word">${word}</div>
+            <div class="vocab-meta">
+              ${pos ? `<span class="vocab-pos">${pos}</span>` : ""}
+              ${pillHtml}
+            </div>
+          </div>
+          <div class="vocab-hint">${isOpen ? "눌러서 뜻 숨기기" : "눌러서 뜻 보기"}</div>
+          <div class="vocab-actions">
+            <button type="button" class="v-known ${st === "known" ? "is-selected-known" : ""}" data-vkey="${escapeAttr(key)}">알아요</button>
+            <button type="button" class="v-unknown ${st === "unknown" ? "is-selected-unknown" : ""}" data-vkey="${escapeAttr(key)}">몰라요</button>
+          </div>
+          <div class="vocab-meaning">
+            <div>${meaning}</div>
+            ${example ? `<div class="vocab-example">${example}</div>` : ""}
+          </div>
+        </div>`;
+    }
+
+    function bindVocabCardEvents(body) {
+      body.querySelectorAll(".vocab-card").forEach((card) => {
+        card.onclick = () => {
+          const key = card.dataset.vkey;
+          const nextOpen = !state.vocabRevealed[key];
+          state.vocabRevealed[key] = nextOpen;
+          card.classList.toggle("is-open", nextOpen);
+          const hintEl = card.querySelector(".vocab-hint");
+          if (hintEl) hintEl.textContent = nextOpen ? "눌러서 뜻 숨기기" : "눌러서 뜻 보기";
+        };
+      });
+      body.querySelectorAll(".v-known").forEach((btn) => {
+        btn.onclick = (e) => {
+          e.stopPropagation();
+          setVocabStatus(btn.dataset.vkey, "known");
+        };
+      });
+      body.querySelectorAll(".v-unknown").forEach((btn) => {
+        btn.onclick = (e) => {
+          e.stopPropagation();
+          setVocabStatus(btn.dataset.vkey, "unknown");
+        };
+      });
+      body.querySelectorAll(".btn-toggle-vocab-single").forEach((btn) => {
+        btn.onclick = () => {
+          state.vocabSingleMode = !state.vocabSingleMode;
+          state.vocabSingleIdx = 0;
+          state.vocabRevealed = {};
+          renderVocab();
+        };
+      });
+    }
+
     function renderVocab() {
       document.querySelectorAll("#vocabToolbar .vf").forEach((b) => {
         b.classList.toggle("active", b.dataset.vf === state.vocabFilter);
@@ -1359,6 +1455,68 @@
           return word.includes(q) || meaning.includes(q);
         });
 
+      const isReviewVocabTab = state.vocabFilter === "known" || state.vocabFilter === "unknown";
+
+      if (isReviewVocabTab && state.vocabSingleMode) {
+        if (!filtered.length) {
+          body.innerHTML = '<div class="card">조건에 맞는 단어가 없습니다.</div>';
+          return;
+        }
+        if (state.vocabSingleIdx < 0) state.vocabSingleIdx = 0;
+
+        if (state.vocabSingleIdx >= filtered.length) {
+          body.innerHTML = `
+            <div class="card vocab-done-card">
+              <div class="vocab-done-title">마지막 단어까지 모두 확인했습니다!</div>
+              <div class="vocab-hint" style="margin-bottom:16px;">현재 탭에 남아 있는 단어: ${filtered.length}개</div>
+              <div style="display:flex;justify-content:center;gap:8px;flex-wrap:wrap;">
+                <button type="button" id="btnVocabRestart" class="primary">처음부터 다시 보기</button>
+                <button type="button" class="btn-toggle-vocab-single">목록으로 보기</button>
+              </div>
+            </div>`;
+          const restartBtn = document.getElementById("btnVocabRestart");
+          if (restartBtn) {
+            restartBtn.onclick = () => {
+              state.vocabSingleIdx = 0;
+              state.vocabRevealed = {};
+              renderVocab();
+            };
+          }
+          bindVocabCardEvents(body);
+          return;
+        }
+
+        const current = filtered[state.vocabSingleIdx];
+        const navHtml = `
+          <div class="toolbar" style="justify-content:space-between;">
+            <button type="button" data-vsnav="prev" ${state.vocabSingleIdx <= 0 ? "disabled" : ""}>이전 단어</button>
+            <span class="vocab-hint">${state.vocabSingleIdx + 1} / ${filtered.length}</span>
+            <div style="display:flex;gap:6px;align-items:center;">
+              <button type="button" data-vsnav="next" ${state.vocabSingleIdx >= filtered.length - 1 ? "disabled" : ""}>다음 단어</button>
+              <button type="button" class="btn-sm btn-toggle-vocab-single">목록</button>
+            </div>
+          </div>`;
+
+        body.innerHTML = `${navHtml}${buildVocabCardHtml(current.item, current.key)}`;
+
+        body.querySelectorAll('button[data-vsnav="prev"]').forEach((btn) => {
+          btn.onclick = () => {
+            state.vocabSingleIdx = Math.max(0, state.vocabSingleIdx - 1);
+            state.vocabRevealed = {};
+            renderVocab();
+          };
+        });
+        body.querySelectorAll('button[data-vsnav="next"]').forEach((btn) => {
+          btn.onclick = () => {
+            state.vocabSingleIdx = Math.min(filtered.length - 1, state.vocabSingleIdx + 1);
+            state.vocabRevealed = {};
+            renderVocab();
+          };
+        });
+        bindVocabCardEvents(body);
+        return;
+      }
+
       const pageSize = state.vocabPageSize || 50;
       const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
       if (state.vocabPage > totalPages) state.vocabPage = totalPages;
@@ -1367,10 +1525,15 @@
       const startIdx = (state.vocabPage - 1) * pageSize;
       const pageItems = filtered.slice(startIdx, startIdx + pageSize);
 
+      const singleToggleBtn = isReviewVocabTab
+        ? '<button type="button" class="btn-sm btn-toggle-vocab-single">하나씩 보기</button>'
+        : "";
+
       const pagerHtml = filtered.length ? `
         <div class="toolbar" style="justify-content:space-between;">
           <span class="vocab-hint">총 ${filtered.length}개 중 ${startIdx + 1}~${Math.min(filtered.length, startIdx + pageSize)}개 (${state.vocabPage} / ${totalPages} 페이지)</span>
-          <div style="display:flex;gap:8px;">
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            ${singleToggleBtn}
             <button type="button" data-vnav="prev" ${state.vocabPage <= 1 ? "disabled" : ""}>이전 50개</button>
             <button type="button" data-vnav="next" ${state.vocabPage >= totalPages ? "disabled" : ""}>다음 50개</button>
           </div>
@@ -1380,39 +1543,9 @@
         ? "미분류 단어가 없습니다. '알아요' 또는 '몰라요' 탭에서 확인해 보세요."
         : "조건에 맞는 단어가 없습니다.";
 
-      const cardsHtml = pageItems.length ? pageItems.map(({ item, key }) => {
-        const st = state.vocabState[key];
-        const isOpen = Boolean(state.vocabRevealed[key]);
-        const word = escapeAttr(item.word || item.term || "");
-        const pos = escapeAttr(item.pos || item.partOfSpeech || item.category || "");
-        const meaning = escapeAttr(item.meaning || item.definition || "");
-        const example = escapeAttr(item.example || "");
-        const pillHtml = st === "known"
-          ? '<span class="vocab-status-pill known">알아요</span>'
-          : st === "unknown"
-            ? '<span class="vocab-status-pill unknown">몰라요</span>'
-            : "";
-
-        return `
-          <div class="card vocab-card ${isOpen ? "is-open" : ""}" data-vkey="${escapeAttr(key)}">
-            <div class="vocab-top">
-              <div class="vocab-word">${word}</div>
-              <div class="vocab-meta">
-                ${pos ? `<span class="vocab-pos">${pos}</span>` : ""}
-                ${pillHtml}
-              </div>
-            </div>
-            <div class="vocab-hint">${isOpen ? "눌러서 뜻 숨기기" : "눌러서 뜻 보기"}</div>
-            <div class="vocab-actions">
-              <button type="button" class="v-known ${st === "known" ? "is-selected-known" : ""}" data-vkey="${escapeAttr(key)}">알아요</button>
-              <button type="button" class="v-unknown ${st === "unknown" ? "is-selected-unknown" : ""}" data-vkey="${escapeAttr(key)}">몰라요</button>
-            </div>
-            <div class="vocab-meaning">
-              <div>${meaning}</div>
-              ${example ? `<div class="vocab-example">${example}</div>` : ""}
-            </div>
-          </div>`;
-      }).join("") : `<div class="card">${emptyMsg}</div>`;
+      const cardsHtml = pageItems.length
+        ? pageItems.map(({ item, key }) => buildVocabCardHtml(item, key)).join("")
+        : `<div class="card">${emptyMsg}</div>`;
 
       body.innerHTML = `${pagerHtml}${cardsHtml}${pagerHtml}`;
 
@@ -1432,29 +1565,7 @@
           window.scrollTo({ top: 0, behavior: "smooth" });
         };
       });
-
-      body.querySelectorAll(".vocab-card").forEach((card) => {
-        card.onclick = () => {
-          const key = card.dataset.vkey;
-          const nextOpen = !state.vocabRevealed[key];
-          state.vocabRevealed[key] = nextOpen;
-          card.classList.toggle("is-open", nextOpen);
-          const hintEl = card.querySelector(".vocab-hint");
-          if (hintEl) hintEl.textContent = nextOpen ? "눌러서 뜻 숨기기" : "눌러서 뜻 보기";
-        };
-      });
-      body.querySelectorAll(".v-known").forEach((btn) => {
-        btn.onclick = (e) => {
-          e.stopPropagation();
-          setVocabStatus(btn.dataset.vkey, "known");
-        };
-      });
-      body.querySelectorAll(".v-unknown").forEach((btn) => {
-        btn.onclick = (e) => {
-          e.stopPropagation();
-          setVocabStatus(btn.dataset.vkey, "unknown");
-        };
-      });
+      bindVocabCardEvents(body);
     }
 
     function initVocabToolbarOnce() {
@@ -1462,6 +1573,7 @@
         b.onclick = () => {
           state.vocabFilter = b.dataset.vf;
           state.vocabPage = 1;
+          state.vocabSingleIdx = 0;
           state.vocabRevealed = {};
           renderVocab();
         };
@@ -1471,6 +1583,8 @@
         input.oninput = (e) => {
           state.vocabQuery = e.target.value;
           state.vocabPage = 1;
+          state.vocabSingleIdx = 0;
+          state.vocabRevealed = {};
           renderVocab();
         };
       }
@@ -1496,6 +1610,7 @@
     document.getElementById("tabReview").onclick = () => { state.view = "review"; renderAll(); };
     document.getElementById("tabVocab").onclick = () => {
       state.view = "vocab";
+      state.vocabSingleIdx = 0;
       state.vocabRevealed = {};
       renderAll();
       loadVocabFromServer(false);
